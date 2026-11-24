@@ -99,8 +99,8 @@
 
 Ubuntu 22.04 usa **ROS 2 Humble, la misma versión que el carro.** Ventajas:
 - Se puede compilar y probar ahí el nodo de ORB-SLAM3, igual que en el carro.
-- Se puede usar el **simulador Gazebo Classic del propio carro** (`autominy_simulator`, en
-  `carrito_casa_2026-11-17.zip`), que no corría en la laptop con 24.04/Jazzy.
+- Se puede usar el **simulador Gazebo Classic del propio carro** (`autominy_simulator`, dentro del zip
+  del release `v2026-11-24`), que no corría en la laptop con 24.04/Jazzy.
 - Si la HP tiene **Ethernet**, puede quedarse con internet por cable mientras está conectada a la WiFi
   del carro. La laptop anterior tenía una sola tarjeta WiFi: al conectarse al carro perdía internet.
 
@@ -251,8 +251,10 @@ Datos del carro que usa (sacados del URDF y de la práctica anterior):
   `/camera/image_raw/compressed`.
 - **Tópicos:** `/sensors/odom`, `/sensors/imu`, `/sensors/scan`, `/sensors/steering`,
   `/actuators/speed_normalized`, `/actuators/steering_normalized`. La lista completa está en
-  `carrito_casa_2026-11-17.zip` → `carro_NUC/topicos.txt`; ese zip no está en el repo (73 MB) y vive en
-  `~/Documentos/proyectos/Robótica/` de la laptop anterior.
+  `carrito_casa_2026-11-17.zip` → `carro_NUC/topicos.txt`.
+  - **Respaldo del NUC** (código del `autominy_ws`, URDF, tópicos, TF y el simulador Gazebo Classic):
+    `carrito_casa_2026-11-17.zip`, 73 MB. Está en el **release** del repo, no en git:
+    `gh release download v2026-11-24 -R EdgarRJ/carrito-autominy`.
 - **Red:**
   - WiFi `carrito` (sin internet); la laptop queda en 10.10.10.215 y el NUC en 10.10.10.2.
   - `ROS_DOMAIN_ID=88`, CycloneDDS atado a la interfaz WiFi. En el NUC la interfaz es `wlp0s20f3`.
