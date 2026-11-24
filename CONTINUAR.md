@@ -1,0 +1,338 @@
+# CONTINUAR — Proyecto final IntRob 2026: navegación autónoma con SLAM (AutoMiny 88)
+
+> Documento de traspaso. Explica el estado del proyecto al **24 de noviembre de 2026, 13:40**, cuando
+> se pausó, para seguir desde otra computadora: la **HP con Ubuntu 22.04**.
+> Si usas Claude Code en la HP, empieza con: *"lee CONTINUAR.md y sigue con los pendientes"*.
+> Repo: `github.com/EdgarRJ/carrito-autominy` (privado).
+
+---
+
+## 0. Resumen en 30 segundos
+
+- **Objetivo:** el carro AutoMiny tiene que hacer SLAM en el hall del Laboratorio de Robótica sin marcas
+  artificiales, y luego ir solo a cualquier punto ya explorado del mapa, planeando una ruta libre de obstáculos.
+- **Entrega: 12 de diciembre de 2026.** Ese día a las 7 am se entregan el reporte IEEE (6–12 páginas,
+  en inglés) y el video (5 min máximo); la demo es ese mismo día.
+- **Ya está hecho:** mapa 3D con RTAB-Map, YOLO sobre la cámara, navegación solo por odometría (práctica anterior).
+  - **ORB-SLAM3 compilado en el carro** (con 3 parches propios) y un nodo de ROS 2 propio.
+  - **EKF, rejilla 2D con LiDAR y RRT\*** probados sin ROS.
+  - Nodos de ROS de navegación y un simulador **escritos pero sin probar**.
+- **Siguiente paso:** mandar al carro las 2 correcciones del nodo de ORB-SLAM3 y repetir la prueba real
+  (ver §8, paso 1).
+
+---
+
+## 1. Qué pide la guía (`IntRob2026_Proyectos_Finales.pdf`)
+
+- Un sistema autónomo en ROS 2 sobre el AutoMiny v2, que tiene cámara RGB-D, IMU y LiDAR.
+- SLAM en un entorno no estructurado (el hall del laboratorio) sin marcas ni balizas.
+- Ir a cualquier punto ya explorado del mapa, que los asesores piden durante la demo.
+- Planear una trayectoria libre de obstáculos.
+- El cómputo puede ser a bordo o remoto. Cada equipo trabaja por separado.
+- Herramientas recomendadas: ORB-SLAM, PyTorch, cuaterniones, filtro de Kalman, métricas cuantitativas
+  y figuras.
+- Reporte IEEE en inglés con: título, abstract, introducción, estado del arte, metodología, resultados
+  y conclusiones. **Si se usó IA, hay que declararlo y decir cómo.**
+- Video de 5 minutos máximo y demo de 20 minutos máximo.
+- **No hay prórroga**, y si el reporte o el video se pasan del límite se rechazan.
+
+---
+
+## 2. Arquitectura decidida
+
+```
+                 CARRO (NUC, Humble)                                   LAPTOP / HP
+ RealSense D435 ──► ORB-SLAM3 RGB-D (orbslam3_ros2) ──► /orbslam3/odom ─┐
+ ruedas ─────────► /sensors/odom ───────────────────────────────────────┤
+ IMU BNO055 ─────► /sensors/imu ──────────────────────────────────────── ├─► ekf_node ──► /nav/odom
+ RPLidar ────────► /sensors/scan ──► mapper_node (rejilla log-odds) ──► /nav/map
+                                     planner_node (RRT*) ◄── /goal_pose (RViz "2D Goal Pose")
+                                          └─► /nav/plan ──► follower_node (pure pursuit + paro LiDAR/YOLO)
+                                                                └─► /actuators/{speed,steering}_normalized
+ YOLO (PyTorch) en la laptop ──► /yolo/persona (Bool) ──► follower (paro)            RViz en la laptop
+```
+
+- **SLAM híbrido con ORB-SLAM3 al centro.** ORB-SLAM3 da la pose de la cámara. Un EKF propio la fusiona
+  con la odometría de ruedas y el giroscopio; los mensajes llevan la orientación en cuaterniones. El LiDAR
+  se proyecta con esa pose para construir la rejilla 2D donde planea RRT\*. **RTAB-Map** queda como
+  **referencia** para las métricas (ATE/RPE) y como respaldo.
+  - Motivo: ORB-SLAM3 no da una rejilla de obstáculos y puede perder el seguimiento.
+- **Cómputo a bordo** (lo eligió el usuario). La revisión del NUC lo confirmó como factible.
+  YOLO y RViz se quedan en la laptop/HP; si a bordo no alcanza, todo puede correr fuera.
+- **Frames:** ORB-SLAM3 publica en **`orb_map`**, que coincide con `base_link` al arrancar el mapeo.
+  **No se publica `map`**, porque el EKF del carro (`ekf_se_map`) ya publica map→odom. El `ekf_node`
+  publica la TF **orb_map → map**, así el árbol queda orb_map → map → odom → base_link.
+
+---
+
+## 3. Estado detallado
+
+| Componente | Dónde | Estado |
+|---|---|---|
+| Teleoperación PS5 | `ros2_ws_src/carrito_ps5` (atajo `mando`) | ✅ funciona |
+| Mapa 3D RTAB-Map | `mapa3d/` | ✅ verificado 17-nov. ⚠️ **no hay `rtabmap.db` guardado**; solo el export en `mapa3d/export/` |
+| YOLO | `yolo/` | ✅ funciona (cámara gris o RGB). Falta publicar `/yolo/persona` (Bool) |
+| Navegación por odometría | `navegacion_autonoma/` | ✅ compila; ❌ no probada en el carro (es la práctica anterior) |
+| ORB-SLAM3 + Pangolin en el NUC | `orbslam3/paquete_carro/` → carro `~/orbslam3` | ✅ **compilado en el carro** con parches |
+| Nodo ROS 2 de ORB-SLAM3 | `orbslam3/ros2/orbslam3_ros2/` → carro `~/orb_ws` | ⚠️ compilado, pero la 1.ª prueba real falló por 2 errores **ya corregidos aquí, sin copiar al carro** (§5.3) |
+| Script de manejo | `orbslam3/carro_orbslam.sh` | ✅ escrito (mapear/localizar/detener/estado/log/traer); falta probarlo |
+| EKF / rejilla / RRT\* (núcleo) | `navegacion_slam/carrito_nav/carrito_nav/{ekf,grid,rrt_star}.py` | ✅ **probados**: `python3 test/test_nucleo.py` (4 OK) |
+| Nodos ROS de navegación | `carrito_nav/{ekf,mapper,planner,follower,sim}_node.py` | ⚠️ **escritos, compilan (py_compile), sin ejecutar** |
+| Launch y config de `carrito_nav` | `carrito_nav/launch`, `config` | ❌ **faltan** (carpetas vacías) |
+| Métricas, reporte, video | — | ❌ pendientes |
+
+### Resultados de las pruebas del núcleo (test/test_nucleo.py)
+
+- **EKF:** odometría con 5 % de error de escala y 0.05 rad/m de deriva, más ORB-SLAM3 con ruido de 2 cm
+  y un salto falso de 2 m:
+  - error final de **3 mm**, contra **37 cm** con solo odometría;
+  - rechazó exactamente el salto falso (compuerta de Mahalanobis al 99.9 %).
+- **RRT\*** en un hall sintético de 10 x 6 m con pared y puerta:
+  - encuentra la ruta en ~1–1.5 s y detecta cuando la meta es inalcanzable;
+  - con los filetes circulares de 0.6 m, la curvatura máxima mediana es **1.67 1/m**; el carro permite
+    ~2.2 1/m (radio mínimo ≈ 0.46 m).
+- **Rejilla:** integra escaneos, se guarda y se recarga (`.pgm` + `.yaml` de map_server, más `.npz` con los log-odds).
+
+---
+
+## 4. La HP con Ubuntu 22.04: cómo dejarla lista
+
+Ubuntu 22.04 usa **ROS 2 Humble, la misma versión que el carro.** Ventajas:
+- Se puede compilar y probar ahí el nodo de ORB-SLAM3, igual que en el carro.
+- Se puede usar el **simulador Gazebo Classic del propio carro** (`autominy_simulator`, en
+  `carrito_casa_2026-11-17.zip`), que no corría en la laptop con 24.04/Jazzy.
+- Si la HP tiene **Ethernet**, puede quedarse con internet por cable mientras está conectada a la WiFi
+  del carro. La laptop anterior tenía una sola tarjeta WiFi: al conectarse al carro perdía internet.
+
+```bash
+# 1. Clonar (la ruta da igual; los scripts detectan dónde están)
+sudo apt install -y git gh && gh auth login
+mkdir -p ~/Documentos/proyectos/Robótica && cd ~/Documentos/proyectos/Robótica
+gh repo clone EdgarRJ/carrito-autominy carrito && cd carrito
+
+# 2. ROS 2 Humble + dependencias + ~/ros2_ws (enlaza los paquetes del repo) + .bashrc
+./setup_carrito.sh
+#    Detecta Ubuntu 22.04 -> Humble. Copia autominy_msgs a ~/ros2_ws/src (rosidl falla con la "ó" de
+#    "Robótica") y enlaza los paquetes Python: carrito_ps5, autominy_pure_pursuit, autominy_metrics,
+#    autominy_teleop, carrito_nav. Compila con --symlink-install.
+
+# 3. Probar el núcleo de navegación (no necesita ROS)
+cd navegacion_slam/carrito_nav && python3 test/test_nucleo.py && cd -
+
+# 4. venv de YOLO (opcional, con internet)
+python3 -m venv --system-site-packages ~/venvs/yolo_ros
+~/venvs/yolo_ros/bin/pip install -r yolo/requirements_yolo_ros.txt   # numpy fijado en 1.26.4
+#    torch del requirements es +cpu: en x86 instalar con
+#    --extra-index-url https://download.pytorch.org/whl/cpu
+
+# 5. Conectarse al carro: WiFi 'carrito' (sin internet). La primera vez, desde el menú de WiFi.
+source carrito_env.sh        # detecta Humble y la interfaz WiFi (o: export CARRITO_IFACE=wlo1)
+ros2 daemon stop; ros2 topic list   # deben aparecer /sensors/... y /actuators/...
+#    Si sale vacío: sudo ufw allow in from 10.10.10.0/24
+```
+
+Si la HP tiene dos interfaces (WiFi + Ethernet), CycloneDDS tiene que usar **la WiFi del carro**.
+`carrito_env.sh` toma la primera interfaz wifi; para forzar otra, usa `export CARRITO_IFACE=<nombre>`
+antes del `source`.
+
+**Claude Code en la HP:** la memoria de Claude de esta laptop no viaja. Lo importante está en este archivo
+y en `docs/memoria_claude/`.
+
+---
+
+## 5. ORB-SLAM3 en el carro
+
+### 5.1 Qué hay en el NUC
+
+| Ruta en el carro | Contenido |
+|---|---|
+| `~/orbslam3/Pangolin` → `~/orbslam3/local` | Pangolin v0.8 instalado ahí (nada en `/usr`) |
+| `~/orbslam3/ORB_SLAM3` | ORB-SLAM3 v1.0 (UZ-SLAMLab) en C++17 con parches; `lib/libORB_SLAM3.so` y `Vocabulary/ORBvoc.txt` |
+| `~/orbslam3/compilar.sh`, `todo.sh` | Recompilan ORB-SLAM3 (~15 min con J=3) y luego el nodo. Bitácoras: `compilar.log`, `~/orb_ws/colcon.log` |
+| `~/orb_ws/src/orbslam3_ros2` | Nodo de ROS 2 (se compila con `colcon build` en `~/orb_ws`) |
+| `~/orbslam3/datos/` | Atlas `.osa`, trayectorias TUM, configuración generada y logs |
+
+- Se instalaron con `dpkg` 3 paquetes que faltaban: `wayland-protocols`, `libepoxy-dev` y `ninja-build`.
+  El resto ya estaba: OpenCV 4.5.4, Eigen 3.4, Boost 1.74, libssl-dev, GLEW y GL.
+- La revisión del NUC dio:
+  - CPU i5-8259U, 4 núcleos / 8 hilos, x86_64 con AVX2;
+  - 7.6 GB de RAM, con 6.2 GB libres mientras corre `Live.launch` (~20 % de CPU);
+  - 85 GB libres en disco.
+
+### 5.2 Parches a ORB-SLAM3 (marcados con `[carrito]` en el código)
+
+1. `include/LoopClosing.h`: `mnFullBAIdx` pasa de `bool` a `int`. Hacer `++` sobre un bool no compila
+   en C++17, y además era un bug: el contador nunca cambiaba después del primer ajuste global.
+2. `src/Tracking.cc`:
+   - En modo localización, `RECENTLY_LOST` también intenta relocalizar. Antes se atoraba ahí para siempre.
+   - En modo localización, al perderse ya **no crea un mapa nuevo**. Antes cambiaba a un mapa vacío y
+     nunca se recuperaba.
+3. `System.h/.cc`: nueva función `LocalizeInLoadedMap()`. Después de cargar un atlas activa el mapa con
+   más keyframes, arranca en LOST y activa el modo localización. Así el carro se ubica **en las
+   coordenadas del mapa guardado**; sin esto, ORB-SLAM3 creaba un mapa nuevo con origen donde arrancaba.
+- `CMakeLists.txt`: C++17 (lo pide Pangolin 0.8) y solo la librería, sin ejemplos.
+  `-march=native` en todo (si no coincide entre librería y nodo, Eigen crashea por alineación).
+
+### 5.3 Nodo `orbslam3_ros2` (`orbslam3/ros2/orbslam3_ros2/src/rgbd_node.cpp`)
+
+- **Entradas:** `/sensors/camera/color/image_raw` (rgb8),
+  `/sensors/camera/aligned_depth_to_color/image_raw` (16UC1, mm) y `camera_info`.
+- **Configuración:** espera la `camera_info` y **genera el yaml de ORB-SLAM3** con los intrínsecos reales.
+- **Salidas:**
+  - `/orbslam3/odom` (Odometry de `base_link` en `orb_map`, con covarianza nominal);
+  - `/orbslam3/path`;
+  - `/orbslam3/state` (2 = OK, 3/4 = perdido).
+- **Servicios:** `/orbslam3/localization_mode` (SetBool) y `/orbslam3/reset`.
+- **Transformación:** `T_mb = T_bc · T_wc · T_bc⁻¹`, con T_bc = base_link → `camera_color_optical_frame`
+  tomado de TF. Si no hay TF, usa la pose de `camera_link` del URDF: (0.02, 0, 0.26) m con 0.2 rad de
+  inclinación hacia abajo.
+- **Al cerrar** (Ctrl+C/SIGINT): guarda el atlas (si se pidió `atlas_save`) y las trayectorias TUM en
+  `~/orbslam3/datos`. El launch espera hasta 120 s antes del SIGTERM, para no cortar el guardado.
+- **Probado en la laptop** con un `System.h` falso (stub) y cámara simulada: arranca, genera la
+  configuración, sincroniza color y profundidad, publica, responde servicios y guarda al cerrar.
+
+**Primera prueba real (24-nov 13:27): falló al arrancar, por dos errores. Ya están corregidos en el
+repo, pero falta copiarlos al carro:**
+1. `libpango_windowing.so: cannot open shared object file`. Se corrigió con
+   `-Wl,--disable-new-dtags` en `CMakeLists.txt` más `LD_LIBRARY_PATH` en el launch.
+2. `malformed launch argument 'atlas_save:='`: ros2 launch no acepta valores vacíos. Ahora el launch
+   tiene `atlas_save` vacío por defecto (no guarda), y solo el modo mapeo pasa el nombre.
+   `carro_orbslam.sh` ya está ajustado.
+
+### 5.4 Cómo se usa (desde la laptop/HP en la WiFi `carrito`)
+
+```bash
+cd orbslam3
+./carro_orbslam.sh mapear lab       # RealSense + ORB-SLAM3 mapeando; maneja el carro con 'mando'
+./carro_orbslam.sh estado           # procesos, CPU y log
+./carro_orbslam.sh detener          # guarda ~/orbslam3/datos/lab.osa en el carro
+./carro_orbslam.sh localizar lab    # carga lab.osa y solo se localiza (para navegar)
+./carro_orbslam.sh traer            # copia ~/orbslam3/datos del carro a orbslam3/datos_carro/
+../mapa3d/carro_camara3d.sh restaurar   # vuelve a la cámara gris de fábrica (reiniciar el carro también)
+```
+
+---
+
+## 6. Paquete `carrito_nav` (`navegacion_slam/carrito_nav/`)
+
+Es Python puro con numpy (sin scipy), así que funciona en Humble (numpy 1.21, el del carro) y en Jazzy.
+
+| Archivo | Qué hace |
+|---|---|
+| `ekf.py` | EKF 2D [x, y, yaw]. Predice con incrementos de odometría (giro del giroscopio) y corrige con la pose de ORB-SLAM3. Compuerta χ² al 99.9 %; tras 15 rechazos seguidos se reinicia (relocalización). Actualización en forma de Joseph |
+| `grid.py` | Rejilla log-odds: integra el LiDAR con trazado vectorizado de rayos, inflado por disco, y guarda/carga en `.pgm/.yaml/.npz` |
+| `rrt_star.py` | RRT\*: muestrea en celdas libres, sesgo a la meta, elige el mejor padre, hace rewiring y sigue optimizando tras la 1.ª solución. Tramo inicial en la orientación del carro, atajos y **filetes circulares** (radio 0.6 m) |
+| `ekf_node.py` | `/sensors/odom` + `/sensors/imu` + `/orbslam3/odom` → `/nav/odom` y TF orb_map→map |
+| `mapper_node.py` | `/sensors/scan` + `/nav/odom` → `/nav/map`; servicio `/nav/guardar_mapa`; parámetros `map_load` y `update` |
+| `planner_node.py` | `/goal_pose` (RViz) o `/nav/goal_point` → `/nav/plan`, `/nav/rrt_tree` (Marker); CSV `planes.csv` |
+| `follower_node.py` | Pure pursuit sobre `/nav/plan` → `/actuators/*`. Paro si el LiDAR ve algo a menos de 0.30 m adelante o si llega `/yolo/persona`; re-plan si sigue bloqueado 2 s o se desvía más de 0.45 m; maniobra en reversa si la ruta queda atrás. CSV `metas.csv` |
+| `sim_node.py` | Simulador: bicicleta cinemática, hall de 12x8 m, odometría con deriva, giroscopio con sesgo, LiDAR simulado y ORB-SLAM3 simulado con ruido y retraso |
+| `test/test_nucleo.py` | Pruebas sin ROS (4 OK) |
+
+Datos del carro que usa (sacados del URDF y de la práctica anterior):
+- `base_link` está en el eje trasero; distancia entre ejes 0.255 m.
+- Dirección máxima: 0.512 rad a la izquierda y 0.498 rad a la derecha (izquierda = +1 normalizado).
+- LiDAR en `laser`: (0.14, 0, 0.143) m, girado 180°.
+- IMU BNO055 girada 90° en yaw; el eje z no cambia.
+- Cámara a ~0.25 m de altura, inclinada 0.2 rad.
+
+---
+
+## 7. Datos fijos del carro, la red y sus trucos (no perder)
+
+- **NUC:** `ssh karr@10.10.10.2`, Ubuntu 22.04, Humble. La contraseña está en el comentario de
+  `mapa3d/carro_camara3d.sh` (y también sirve para sudo). No hay llave SSH a propósito: no se quiso dejar
+  una llave persistente.
+  - Para SSH sin preguntar la contraseña (automatizado):
+    `SSH_ASKPASS=<script que imprime la clave> SSH_ASKPASS_REQUIRE=force DISPLAY=:0 ssh ...`,
+    con el script temporal en una carpeta privada, borrado al terminar.
+- **Arranque del carro:** `autominy.service` → `~/autostart.sh` → `ros2 launch autominy Live.launch`.
+  La RealSense **no** se lanza por defecto: `camera_node` publica gris 320x240 a 10 Hz en
+  `/camera/image_raw/compressed`.
+- **Tópicos:** `/sensors/odom`, `/sensors/imu`, `/sensors/scan`, `/sensors/steering`,
+  `/actuators/speed_normalized`, `/actuators/steering_normalized`. La lista completa está en
+  `carrito_casa_2026-11-17.zip` → `carro_NUC/topicos.txt`; ese zip no está en el repo (73 MB) y vive en
+  `~/Documentos/proyectos/Robótica/` de la laptop anterior.
+- **Red:**
+  - WiFi `carrito` (sin internet); la laptop queda en 10.10.10.215 y el NUC en 10.10.10.2.
+  - `ROS_DOMAIN_ID=88`, CycloneDDS atado a la interfaz WiFi. En el NUC la interfaz es `wlp0s20f3`.
+- **Problemas conocidos:**
+  - Después de cambiar de red: `ros2 daemon stop`.
+  - Para comandos remotos con `pkill -f X`, mandarlos por `ssh host 'bash -s'` con el script por stdin
+    (si van en la línea de comandos, el pkill se mata a sí mismo).
+  - Por la WiFi del carro, **los publicadores RELIABLE se traban a los ~2 min**; para imágenes usar BEST_EFFORT.
+  - Humble ↔ Jazzy imprime `serdata.cpp:384` en el carro: es ruido inofensivo.
+  - **El reloj del carro va ~40 s atrás:** los nodos usan la hora de llegada de los mensajes, no comparan
+    `header.stamp` con `now()`. Al copiar archivos, tar avisa de "time stamp in the future"; es inofensivo.
+  - El carro no tiene internet: lo que necesite se baja en otra máquina. Para `.deb`, hay un apt de jammy
+    amd64 apuntando al `/var/lib/dpkg/status` del NUC.
+  - `rtabmap.launch.py compressed:=true` está roto en Jazzy; por eso `mapa3d` usa `descomprimir.py`.
+  - En la laptop anterior: compilar `~/ros2_ws` con `--packages-select` (autominy_msgs se compiló sin
+    symlink-install). En la HP no aplica, porque el workspace es nuevo.
+
+---
+
+## 8. Pendientes en orden (estimado al 24-nov: ~8–12 h de trabajo + 2–3 sesiones de laboratorio)
+
+1. **ORB-SLAM3 real (30 min, carro encendido):**
+   ```bash
+   # desde orbslam3/, en la WiFi 'carrito':
+   tar -cf - -C ros2 orbslam3_ros2 | ssh karr@10.10.10.2 'rm -rf ~/orb_ws/src/orbslam3_ros2 && tar -xf - -C ~/orb_ws/src'
+   ssh karr@10.10.10.2 'source /opt/ros/humble/setup.bash && cd ~/orb_ws && rm -rf build/orbslam3_ros2 && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release'
+   ./carro_orbslam.sh mapear prueba   # esperar ~40 s; ./carro_orbslam.sh estado -> ver "Estado ORB-SLAM3: 2 (OK)" y "TrackRGBD xx ms"
+   ./carro_orbslam.sh detener         # debe crear ~/orbslam3/datos/prueba.osa
+   ./carro_orbslam.sh localizar prueba   # debe llegar a estado 2 relocalizado (prueba de los parches)
+   ```
+   Revisar también que exista la TF `base_link → camera_color_optical_frame`; si no, se usa el respaldo.
+2. **`carrito_nav`: launch y config, y probar en el simulador (2–3 h):**
+   - Escribir `launch/sim.launch.py` (sim + ekf + mapper + planner + follower),
+     `launch/mapeo.launch.py` (ekf + mapper) y `launch/navegacion.launch.py` (ekf + mapper con
+     `map_load` + planner + follower), más `config/nav.yaml` y un `.rviz`.
+   - Compilar con `colcon build --symlink-install --packages-select carrito_nav`.
+   - Correr el simulador y mandar metas con RViz "2D Goal Pose". Revisar `metas.csv` y `planes.csv`.
+3. **Subir `carrito_nav` al carro** (Python; copiar a `~/orb_ws/src` y `colcon build`).
+   - Calibrar en el laboratorio: `steering_sign`, `speed_sign`, la equivalencia de velocidad normalizada
+     a m/s, `imu_yaw_sign` y la TF del LiDAR.
+4. **1.ª sesión de laboratorio:**
+   - Mapear el hall manejando con `mando`, con `./carro_orbslam.sh mapear lab` y el `mapper_node`
+     corriendo; guardar la rejilla con `ros2 service call /nav/guardar_mapa std_srvs/srv/Trigger`.
+   - Luego `localizar lab` + navegación con metas desde RViz.
+   - Grabar también un rosbag para RTAB-Map y las métricas.
+5. **YOLO → `/yolo/persona`** (Bool) en `yolo/yolo_camara.py`, para que el seguidor se detenga ante personas.
+6. **2.ª sesión:** unas 20 metas para las métricas. Medir error final de posición y orientación, tasa de
+   éxito, tiempo y largo de ruta, re-planes, tiempo y nodos de RRT\*, y ATE/RPE de ORB-SLAM3 y del EKF
+   contra RTAB-Map. Herramienta sugerida: `evo` (`pip install evo`) sobre las trayectorias TUM.
+7. **Figuras y reporte IEEE** (inglés, 6–12 páginas, declarando el uso de IA), **video** de 5 min máximo
+   y **ensayo completo de la demo** antes del 12-dic.
+
+---
+
+## 9. Estructura del repositorio
+
+```
+CONTINUAR.md                 este documento
+IntRob2026_Proyectos_Finales.pdf, autominy_instructions.pdf, Guia_mando_PS5_carrito.pdf, LEEME_sin_internet.txt
+carrito_env.sh               entorno ROS (Humble/Jazzy, interfaz autodetectada) + atajos
+setup_carrito.sh             instalación única en una PC nueva (22.04 o 24.04)
+abrir_terminal_carrito.sh
+ros2_ws_src/                 autominy_msgs (mensajes del carro), carrito_ps5 (mando PS5)
+mapa3d/                      RTAB-Map: carro_camara3d.sh, mapa3d.sh, exportar.sh, descomprimir.py, rs_compress.py, export/
+yolo/                        yolo.sh, yolo_camara.py, yolo11n.pt, requirements_yolo_ros.txt
+navegacion_autonoma/         práctica anterior: pure pursuit por odometría + métricas + teleop Xbox (LEEME.md)
+orbslam3/
+  carro_orbslam.sh           manejar ORB-SLAM3 en el carro desde la laptop
+  paquete_carro/             lo que se copió al carro: Pangolin v0.8, ORB_SLAM3 parchado (+ vocabulario), debs/, compilar.sh
+  ros2/orbslam3_ros2/        nodo ROS 2 (C++)
+  terceros/                  (NO está en git: clones completos de Pangolin/ORB_SLAM3, 1.6 GB; se re-clonan si hace falta)
+navegacion_slam/carrito_nav/ EKF + rejilla + RRT* + pure pursuit + simulador (ROS 2, Python)
+docs/memoria_claude/         notas de contexto de Claude Code (historial de decisiones y trucos)
+docs/odom_relativa_viejo.py  script viejo (tiene un bug: usa _init_ en vez de __init__)
+```
+
+Para re-clonar los terceros (solo si hace falta rehacer el paquete del carro):
+```bash
+git clone --depth 1 --branch v0.8 https://github.com/stevenlovegrove/Pangolin.git orbslam3/terceros/Pangolin
+git clone --depth 1 https://github.com/UZ-SLAMLab/ORB_SLAM3.git orbslam3/terceros/ORB_SLAM3
+```
+Los parches ya aplicados están en `orbslam3/paquete_carro/ORB_SLAM3`; se pueden ver con
+`diff -ru orbslam3/terceros/ORB_SLAM3 orbslam3/paquete_carro/ORB_SLAM3`.

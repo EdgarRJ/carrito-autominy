@@ -1,0 +1,292 @@
+"""Nodo seguidor: pure pursuit sobre /nav/plan con paro de seguridad por LiDAR (y por persona, con YOLO).
+
+Entradas:  /nav/plan (Path), /nav/odom (pose filtrada), /sensors/scan, /yolo/persona (Bool, opcional)
+Salidas:   /actuators/speed_normalized, /actuators/steering_normalized (solo mientras sigue una ruta)
+           /nav/estado (String), /nav/carrot (PointStamped), /nav/goal_reached (Bool), /nav/replan (Empty)
+Servicio:  /nav/cancelar (Trigger)
+Métricas:  una fila por meta en <results_dir>/metas.csv
+"""
+import csv
+import math
+import os
+import time
+
+import numpy as np
+import rclpy
+from autominy_msgs.msg import NormalizedSpeedCommand, NormalizedSteeringCommand
+from geometry_msgs.msg import PointStamped
+from nav_msgs.msg import Odometry, Path
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
+from sensor_msgs.msg import LaserScan
+from std_msgs.msg import Bool, Empty, String
+from std_srvs.srv import Trigger
+
+from .geom import wrap, yaw_from_quat
+
+
+class FollowerNode(Node):
+    def __init__(self):
+        super().__init__("follower_nav")
+        p = self.declare_parameter
+        self.map_frame = p("map_frame", "orb_map").value
+        self.wheelbase = p("wheelbase", 0.255).value
+        self.max_left = p("max_left_steering_angle_rad", 0.512).value
+        self.max_right = p("max_right_steering_angle_rad", 0.498).value
+        self.max_steer_norm = p("max_steering_normalized", 0.9).value
+        self.steering_sign = p("steering_sign", 1.0).value
+        self.speed_sign = p("speed_sign", 1.0).value
+        self.cruise = p("cruise_speed", 0.12).value
+        self.min_speed = p("min_speed", 0.07).value
+        self.reverse_speed = p("reverse_speed", 0.08).value
+        self.curv_gain = p("curvature_speed_gain", 0.5).value
+        self.lookahead = p("lookahead", 0.40).value
+        self.goal_tol = p("goal_tolerance", 0.15).value
+        self.slow_radius = p("slow_radius", 0.6).value
+        self.replan_dev = p("replan_deviation", 0.45).value
+        self.pose_timeout = p("pose_timeout", 0.5).value
+        # Seguridad con LiDAR (marco base_link: origen en el eje trasero)
+        self.front_x = p("front_x", 0.33).value     # defensa delantera
+        self.rear_x = p("rear_x", 0.08).value       # defensa trasera
+        self.half_width = p("half_width", 0.11).value
+        self.safety_margin = p("safety_margin", 0.05).value
+        self.stop_dist = p("stop_distance", 0.30).value
+        self.replan_after = p("replan_after_blocked_s", 2.0).value
+        self.laser = p("fallback_base_to_laser", [0.14, 0.0, math.pi]).value
+        self.stop_on_person = p("stop_on_person", True).value
+        self.results_dir = os.path.expanduser(p("results_dir", "~/carrito_nav/resultados").value)
+        os.makedirs(self.results_dir, exist_ok=True)
+
+        self.path = None
+        self.goal_yaw = None
+        self.idx = 0
+        self.pose = None
+        self.pose_time = None
+        self.scan_pts = None
+        self.person = False
+        self.reversing = False
+        self.blocked_since = None
+        self.last_replan = 0.0
+        self.trial = None
+
+        self.speed_pub = self.create_publisher(NormalizedSpeedCommand, "/actuators/speed_normalized", 10)
+        self.steer_pub = self.create_publisher(NormalizedSteeringCommand, "/actuators/steering_normalized", 10)
+        self.state_pub = self.create_publisher(String, "/nav/estado", 10)
+        self.carrot_pub = self.create_publisher(PointStamped, "/nav/carrot", 10)
+        self.reached_pub = self.create_publisher(Bool, "/nav/goal_reached", 10)
+        self.replan_pub = self.create_publisher(Empty, "/nav/replan", 10)
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(Path, "/nav/plan", self.on_plan, latched)
+        self.create_subscription(Odometry, "/nav/odom", self.on_odom, 20)
+        self.create_subscription(LaserScan, p("scan_topic", "/sensors/scan").value, self.on_scan, qos_profile_sensor_data)
+        self.create_subscription(Bool, "/yolo/persona", self.on_person, 10)
+        self.create_service(Trigger, "/nav/cancelar", self.on_cancel)
+        self.create_timer(1.0 / p("rate_hz", 20.0).value, self.control)
+        self.status = "en espera"
+        self.create_timer(0.5, lambda: self.state_pub.publish(String(data=self.status)))
+
+    # ---------- entradas ----------
+    def on_plan(self, m):
+        if not m.poses:
+            if self.path is not None:
+                self.finish("sin_ruta")
+            return
+        pts = np.array([[q.pose.position.x, q.pose.position.y] for q in m.poses])
+        new_goal = self.trial is None or np.hypot(*(pts[-1] - self.trial["meta"][:2])) > 0.05
+        self.path = pts
+        self.goal_yaw = yaw_from_quat(m.poses[-1].pose.orientation)
+        self.idx = 0
+        self.reversing = False
+        if new_goal:
+            self.trial = {"inicio": time.time(), "meta": (pts[-1][0], pts[-1][1], self.goal_yaw),
+                          "largo_plan": float(np.sum(np.hypot(*np.diff(pts, axis=0).T))), "recorrido": 0.0,
+                          "replans": 0, "paros": 0, "prev": None}
+        else:
+            self.trial["replans"] += 1
+        self.status = "siguiendo ruta (%d puntos)" % len(pts)
+
+    def on_odom(self, m):
+        self.pose = (m.pose.pose.position.x, m.pose.pose.position.y, yaw_from_quat(m.pose.pose.orientation))
+        self.pose_time = self.get_clock().now()
+        if self.trial is not None and self.path is not None:
+            if self.trial["prev"] is not None:
+                self.trial["recorrido"] += math.hypot(self.pose[0] - self.trial["prev"][0], self.pose[1] - self.trial["prev"][1])
+            self.trial["prev"] = self.pose
+
+    def on_scan(self, m):
+        r = np.asarray(m.ranges)
+        a = m.angle_min + m.angle_increment * np.arange(r.size)
+        ok = np.isfinite(r) & (r > max(m.range_min, 0.05)) & (r < 2.0)
+        lx, ly, lth = self.laser
+        x = lx + r[ok] * np.cos(a[ok] + lth)
+        y = ly + r[ok] * np.sin(a[ok] + lth)
+        self.scan_pts = np.stack([x, y], axis=1)
+
+    def on_person(self, m):
+        self.person = bool(m.data)
+
+    def on_cancel(self, req, res):
+        if self.path is None:
+            res.success, res.message = False, "no hay ruta activa"
+        else:
+            self.finish("cancelada")
+            res.success, res.message = True, "ruta cancelada"
+        return res
+
+    # ---------- control ----------
+    def send(self, speed, steer):
+        st = self.get_clock().now().to_msg()
+        s = NormalizedSpeedCommand()
+        s.header.stamp = st
+        s.value = float(self.speed_sign * speed)
+        d = NormalizedSteeringCommand()
+        d.header.stamp = st
+        d.value = float(self.steering_sign * steer)
+        self.speed_pub.publish(s)
+        self.steer_pub.publish(d)
+
+    def blocked(self, forward):
+        if self.scan_pts is None:
+            return False
+        x, y = self.scan_pts[:, 0], self.scan_pts[:, 1]
+        w = self.half_width + self.safety_margin
+        if forward:
+            box = (x > self.front_x - 0.05) & (x < self.front_x + self.stop_dist) & (np.abs(y) < w)
+        else:
+            box = (x < -self.rear_x + 0.05) & (x > -self.rear_x - self.stop_dist) & (np.abs(y) < w)
+        return int(np.count_nonzero(box)) >= 2
+
+    def control(self):
+        if self.path is None:
+            return
+        if self.pose is None or (self.get_clock().now() - self.pose_time).nanoseconds * 1e-9 > self.pose_timeout:
+            self.send(0.0, 0.0)
+            self.status = "SIN POSE (/nav/odom): detenido"
+            return
+        x, y, th = self.pose
+        pts = self.path
+        d_goal = math.hypot(pts[-1][0] - x, pts[-1][1] - y)
+        if d_goal < self.goal_tol:
+            self.finish("ok")
+            return
+        # avance monotónico sobre la ruta
+        w = pts[self.idx:min(self.idx + 60, len(pts))]
+        dists = np.hypot(w[:, 0] - x, w[:, 1] - y)
+        self.idx += int(np.argmin(dists))
+        cross = float(dists.min())
+        if cross > self.replan_dev and time.monotonic() - self.last_replan > 3.0:
+            self.request_replan("desvío de %.2f m" % cross)
+        # punto objetivo (zanahoria) a distancia >= lookahead
+        rest = np.hypot(pts[self.idx:, 0] - x, pts[self.idx:, 1] - y)
+        far = np.nonzero(rest >= self.lookahead)[0]
+        tgt = pts[self.idx + far[0]] if far.size else pts[-1]
+        c, s = math.cos(th), math.sin(th)
+        dx, dy = tgt[0] - x, tgt[1] - y
+        xr, yr = c * dx + s * dy, -s * dx + c * dy
+        alpha = math.atan2(yr, xr)
+        self.carrot_pub.publish(PointStamped(header=self.hdr(), point=self.pt(tgt)))
+
+        # meta detrás del carro: maniobra en reversa hasta que quede adelante
+        if not self.reversing and abs(alpha) > math.radians(110):
+            self.reversing = True
+        elif self.reversing and abs(alpha) < math.radians(50):
+            self.reversing = False
+        if self.reversing:
+            if self.blocked(forward=False):
+                self.send(0.0, 0.0)
+                self.status = "obstáculo atrás"
+                return
+            steer = -math.copysign(self.max_steer_norm, yr)  # en reversa, girar al revés lleva la nariz al objetivo
+            self.send(-self.reverse_speed, steer)
+            self.status = "maniobra en reversa"
+            return
+
+        L = max(math.hypot(xr, yr), 1e-3)
+        kappa = 2.0 * yr / (L * L)
+        delta = math.atan(self.wheelbase * kappa)
+        steer = delta / self.max_left if delta >= 0 else delta / self.max_right
+        steer = max(-self.max_steer_norm, min(self.max_steer_norm, steer))
+        speed = self.cruise / (1.0 + self.curv_gain * abs(kappa))
+        if d_goal < self.slow_radius:
+            speed *= max(0.4, d_goal / self.slow_radius)
+        speed = max(self.min_speed, speed)
+
+        stop_reason = None
+        if self.blocked(forward=True):
+            stop_reason = "obstáculo adelante"
+        elif self.stop_on_person and self.person:
+            stop_reason = "persona detectada (YOLO)"
+        if stop_reason:
+            self.send(0.0, steer)
+            if self.blocked_since is None:
+                self.blocked_since = time.monotonic()
+                if self.trial:
+                    self.trial["paros"] += 1
+            elif time.monotonic() - self.blocked_since > self.replan_after and stop_reason.startswith("obst"):
+                self.request_replan(stop_reason)
+                self.blocked_since = time.monotonic()
+            self.status = "DETENIDO: " + stop_reason
+            return
+        self.blocked_since = None
+        self.send(speed, steer)
+        self.status = "siguiendo: meta a %.2f m, v=%.2f, dir=%.2f" % (d_goal, speed, steer)
+
+    def request_replan(self, why):
+        self.last_replan = time.monotonic()
+        self.get_logger().info("Pido re-plan: " + why)
+        self.replan_pub.publish(Empty())
+
+    def finish(self, result):
+        for _ in range(3):
+            self.send(0.0, 0.0)
+        t = self.trial
+        if t is not None and self.pose is not None:
+            ex, ey = self.pose[0] - t["meta"][0], self.pose[1] - t["meta"][1]
+            eyaw = wrap(self.pose[2] - t["meta"][2]) if t["meta"][2] is not None else float("nan")
+            row = {"fecha": time.strftime("%Y-%m-%d %H:%M:%S"), "resultado": result,
+                   "meta_x": t["meta"][0], "meta_y": t["meta"][1], "meta_yaw": t["meta"][2],
+                   "final_x": self.pose[0], "final_y": self.pose[1], "final_yaw": self.pose[2],
+                   "error_pos_m": math.hypot(ex, ey), "error_yaw_deg": math.degrees(eyaw),
+                   "duracion_s": time.time() - t["inicio"], "largo_plan_m": t["largo_plan"],
+                   "recorrido_m": t["recorrido"], "replans": t["replans"], "paros": t["paros"]}
+            path = os.path.join(self.results_dir, "metas.csv")
+            new = not os.path.exists(path)
+            with open(path, "a", newline="") as f:
+                wr = csv.DictWriter(f, fieldnames=list(row))
+                if new:
+                    wr.writeheader()
+                wr.writerow({k: (round(v, 4) if isinstance(v, float) else v) for k, v in row.items()})
+            self.get_logger().info("Meta %s: error %.3f m, %.1f°, %.1f s" % (
+                result, row["error_pos_m"], row["error_yaw_deg"], row["duracion_s"]))
+        self.reached_pub.publish(Bool(data=(result == "ok")))
+        self.status = "meta alcanzada" if result == "ok" else "detenido (%s)" % result
+        self.path = None
+        self.trial = None
+
+    def hdr(self):
+        from std_msgs.msg import Header
+        return Header(stamp=self.get_clock().now().to_msg(), frame_id=self.map_frame)
+
+    @staticmethod
+    def pt(q):
+        from geometry_msgs.msg import Point
+        return Point(x=float(q[0]), y=float(q[1]))
+
+
+def main():
+    rclpy.init()
+    n = FollowerNode()
+    try:
+        rclpy.spin(n)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if n.path is not None:
+            n.send(0.0, 0.0)
+        n.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()

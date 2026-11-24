@@ -1,0 +1,3 @@
+- [Carrito YOLO setup](carrito-yolo-setup.md) — venv ~/venvs/yolo_ros + yolo/yolo.sh for cart camera; old ~/venvs/yolo broken
+- [Carrito hardware & mapa 3D](carrito-hardware.md) — cart NUC/ROS layout, RealSense off by default, network-switch gotcha, mapa3d scripts
+- [Carrito navegación autónoma](carrito-navegacion.md) — pure pursuit pkgs symlinked in ros2_ws, aliases nav/meta; build with --packages-select

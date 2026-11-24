@@ -1,0 +1,14 @@
+# Terceros completos (1.6 GB, se re-clonan; ver CONTINUAR.md §9). Lo que va al carro está en paquete_carro/
+orbslam3/terceros/
+orbslam3/datos_carro/
+# compilación
+__pycache__/
+*.pyc
+build/
+install/
+log/
+# mapas grandes de RTAB-Map (la exportación sí va)
+*.db
+mapa3d/mapas/
+# copias del proyecto
+proyecto_carrito_*.zip

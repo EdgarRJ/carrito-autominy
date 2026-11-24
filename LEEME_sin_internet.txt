@@ -1,0 +1,35 @@
+CONECTARSE AL CARRITO (88) CON EL MANDO DE PS5
+==============================================
+1. Conectar el mando (cable USB-C o Bluetooth).
+2. nmcli con up carrito            # WiFi del carro, IP 10.10.10.215 (pierdes internet)
+   ros2 daemon stop                 # el daemon se queda con la red anterior
+3. Abrir terminal:  ./abrir_terminal_carrito.sh   (o cualquier terminal bash nueva)
+4. ros2 topic list                 # deben aparecer /actuators/speed_normalized, etc.
+5. mando                           # = ros2 launch carrito_ps5 ps5.launch.py
+
+CONTROLES
+  Mantener L1   seguro: sin L1 la velocidad es 0
+  R2            adelante      L2  reversa
+  Stick izq     dirección (izquierda = +1, derecha = -1)
+  Ctrl+C        detiene el nodo y manda velocidad 0
+
+AJUSTES (sin recompilar)
+  mando max_speed:=0.5               # velocidad máxima (default 0.3)
+  mando invert_steering:=true        # si el carro gira al lado contrario
+  mando max_speed:=0.5 invert_steering:=true
+
+EMERGENCIA
+  vel0                               # publica velocidad 0 una vez
+
+PROBLEMAS
+  - ros2 topic list vacío tras cambiar de red: el daemon quedó con la red vieja ->
+      ros2 daemon stop && ros2 topic list
+    y reiniciar 'mando' (Ctrl+C y volver a lanzarlo) después de cada cambio de red.
+  - Sigue vacío: el firewall bloquea el UDP del carro (una sola vez):
+      sudo ufw allow in from 10.10.10.0/24
+  - No veo tópicos del carro: revisar ROS_DOMAIN_ID=88, que el WiFi sea 'carrito'
+    y que la IP sea 10.10.10.215 (ip -br addr).
+  - "Opened joystick" no aparece: el mando no está conectado (ls /dev/input/js*).
+  - Volver a internet: nmcli con up wls-Robotica
+  - Código del nodo: ~/ros2_ws/src/carrito_ps5/carrito_ps5/ps5_teleop.py
+    tras editar: cd ~/ros2_ws && colcon build && source install/setup.bash

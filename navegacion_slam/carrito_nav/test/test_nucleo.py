@@ -1,0 +1,114 @@
+"""Pruebas sin ROS del EKF, la rejilla y RRT*:  python3 -m pytest test/  (o python3 test/test_nucleo.py)"""
+import math
+import os
+import sys
+import tempfile
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from carrito_nav.ekf import EKF2D  # noqa: E402
+from carrito_nav.grid import GridMap, inflate  # noqa: E402
+from carrito_nav.rrt_star import RRTStar, max_curvature, path_length  # noqa: E402
+
+
+def mundo_lab(res=0.05):
+    """Hall de 10 x 6 m con columnas y una pared con puerta."""
+    nx, ny = int(10 / res), int(6 / res)
+    occ = np.zeros((ny, nx), dtype=bool)
+    occ[:2, :] = occ[-2:, :] = occ[:, :2] = occ[:, -2:] = True
+    occ[: int(4.2 / res), int(5 / res): int(5.2 / res)] = True        # pared con hueco arriba
+    for cx, cy in [(2.5, 3.0), (7.5, 2.0), (7.5, 4.2)]:               # columnas
+        occ[int((cy - 0.25) / res): int((cy + 0.25) / res), int((cx - 0.25) / res): int((cx + 0.25) / res)] = True
+    return occ, (0.0, 0.0), res
+
+
+def test_rrt_star_esquiva_pared():
+    occ, origin, res = mundo_lab()
+    free = ~inflate(occ, int(math.ceil(0.22 / res)))
+    rrt = RRTStar(free, res, origin, seed=1, time_budget=1.0)
+    path = rrt.plan((1.0, 1.0), (9.0, 1.0), start_yaw=0.0)
+    assert path is not None, rrt.stats
+    assert all(rrt.segment_free(a, b) for a, b in zip(path[:-1], path[1:]))
+    assert np.allclose(path[0], (1.0, 1.0)) and np.hypot(*(np.array(path[-1]) - (9.0, 1.0))) < 0.2
+    # tiene que subir hasta el hueco (y > 4.2) para cruzar la pared en x = 5 m
+    assert max(p[1] for p in path) > 4.2
+    print("RRT*:", {k: (round(v, 3) if isinstance(v, float) else v) for k, v in rrt.stats.items()})
+
+
+def test_rrt_meta_inalcanzable():
+    occ, origin, res = mundo_lab()
+    occ[int(4.2 / 0.05):, int(5 / 0.05): int(5.2 / 0.05)] = True    # cerrar la puerta
+    free = ~inflate(occ, 5)
+    rrt = RRTStar(free, res, origin, seed=2, time_budget=0.3, max_iter=1500)
+    assert rrt.plan((1.0, 1.0), (9.0, 1.0)) is None
+
+
+def test_rejilla_con_lidar_simulado_y_guardado():
+    occ, origin, res = mundo_lab()
+    g = GridMap(resolution=0.05, size_m=20.0, origin=(-5.0, -7.0))
+    ang = np.linspace(-math.pi, math.pi, 360, endpoint=False)
+    for pose in [(1.0, 1.0, 0.0), (2.0, 4.5, 0.5), (4.0, 5.0, -0.3)]:
+        r = raycast(occ, origin, res, pose, ang)
+        g.integrate_scan(pose, (0.0, 0.0, 0.0), r, ang[0], ang[1] - ang[0], 0.15, 12.0)
+    o = g.occupancy()
+    ix, iy, _ = g.world_to_cell(np.array([0.075, 1.0]), np.array([1.025, 1.025]))
+    assert o[iy[0], ix[0]] > 50 and 0 <= o[iy[1], ix[1]] < 50   # pared ocupada, posición libre
+    with tempfile.TemporaryDirectory() as d:
+        g.save(os.path.join(d, "lab"))
+        h = GridMap().load(os.path.join(d, "lab"), size_m=20.0)
+        ix2, iy2, _ = h.world_to_cell(np.array([0.075]), np.array([1.025]))
+        assert h.occupancy()[iy2[0], ix2[0]] > 50
+        assert os.path.getsize(os.path.join(d, "lab.pgm")) > 100
+
+
+def test_ekf_fusiona_y_rechaza_atipicos():
+    rng = np.random.default_rng(0)
+    ekf = EKF2D()
+    truth = np.array([0.0, 0.0, 0.0])
+    ekf.reset(*truth)
+    R = np.diag([0.02 ** 2, 0.02 ** 2, 0.02 ** 2])
+    err_odo, odo = [], truth.copy()
+    for k in range(400):
+        ds, dyaw = 0.01, 0.004
+        truth = truth + [ds * math.cos(truth[2] + dyaw / 2), ds * math.sin(truth[2] + dyaw / 2), dyaw]
+        ds_m, dyaw_m = ds * 1.05, dyaw + 0.0005           # odometría con sesgo
+        odo = odo + [ds_m * math.cos(odo[2] + dyaw_m / 2), ds_m * math.sin(odo[2] + dyaw_m / 2), dyaw_m]
+        ekf.predict(ds_m, dyaw_m)
+        if k % 5 == 0:
+            z = truth + rng.normal(0, [0.02, 0.02, 0.02])
+            if k == 200:
+                z = z + [2.0, 0.0, 0.0]                    # salto falso: debe rechazarse
+            ekf.update_pose(z, R)
+    e_ekf = np.hypot(*(ekf.x[:2] - truth[:2]))
+    e_odo = np.hypot(*(odo[:2] - truth[:2]))
+    assert 1 <= ekf.n_rejected <= 4 and e_ekf < 0.05 and e_ekf < e_odo / 5
+    print("EKF: error final %.3f m (solo odometría %.3f m), rechazados %d" % (e_ekf, e_odo, ekf.n_rejected))
+
+
+def raycast(occ, origin, res, pose, ang, rmax=12.0):
+    out = np.full(ang.size, np.inf)
+    t = np.arange(0.0, rmax, res * 0.5)
+    for i, a in enumerate(ang):
+        xs = pose[0] + np.cos(pose[2] + a) * t
+        ys = pose[1] + np.sin(pose[2] + a) * t
+        ix = ((xs - origin[0]) / res).astype(int)
+        iy = ((ys - origin[1]) / res).astype(int)
+        ok = (ix >= 0) & (ix < occ.shape[1]) & (iy >= 0) & (iy < occ.shape[0])
+        hit = np.nonzero(~ok | occ[np.clip(iy, 0, occ.shape[0] - 1), np.clip(ix, 0, occ.shape[1] - 1)])[0]
+        if hit.size:
+            out[i] = t[hit[0]]
+    return out
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("OK", name)
+    occ, origin, res = mundo_lab()
+    free = ~inflate(occ, 5)
+    rrt = RRTStar(free, res, origin, seed=3)
+    p = rrt.plan((1.0, 1.0), (9.0, 5.0), start_yaw=math.pi / 2)
+    print("ruta 2: largo %.2f m, curvatura máx %.2f 1/m (radio mín del carro 0.46 m -> 2.2 1/m)"
+          % (path_length(p), max_curvature(p)))

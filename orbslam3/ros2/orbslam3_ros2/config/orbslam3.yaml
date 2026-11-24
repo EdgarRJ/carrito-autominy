@@ -1,0 +1,16 @@
+orbslam3:
+  ros__parameters:
+    color_topic: /sensors/camera/color/image_raw
+    depth_topic: /sensors/camera/aligned_depth_to_color/image_raw
+    camera_info_topic: /sensors/camera/color/camera_info
+    map_frame: orb_map
+    base_frame: base_link
+    camera_frame: camera_color_optical_frame
+    # respaldo si no hay TF base_link -> cámara: pose de camera_link, x y z (m) roll pitch yaw (rad)
+    fallback_base_to_camera_link: [0.02, 0.0, 0.26, 0.0, 0.2, 0.0]
+    orb_features: 1250
+    depth_baseline: 0.05
+    th_depth: 60.0
+    fps: 15
+    use_viewer: false
+    publish_tf: false
