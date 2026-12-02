@@ -1,0 +1,10 @@
+Description:	Ubuntu 22.04.5 LTS
+Linux NUC2 6.8.0-78-generic #78~22.04.1-Ubuntu SMP PREEMPT_DYNAMIC Wed Aug 13 14:32:06 UTC 2 x86_64 x86_64 x86_64 GNU/Linux
+ROS: humble
+Bus 002 Device 002: ID 8086:0b07 Intel Corp. RealSense D435
+Bus 002 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub
+Bus 001 Device 004: ID 0403:6001 Future Technology Devices International, Ltd FT232 Serial (UART) IC
+Bus 001 Device 003: ID 10c4:ea60 Silicon Labs CP210x UART Bridge
+Bus 001 Device 005: ID 8087:0aaa Intel Corp. Bluetooth 9460/9560 Jefferson Peak (JfP)
+Bus 001 Device 002: ID 152a:80c1 Thesycon Systemsoftware & Consulting GmbH Bosch Sensortec BNO stick
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub

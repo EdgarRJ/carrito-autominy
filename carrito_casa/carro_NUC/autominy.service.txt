@@ -1,0 +1,13 @@
+# /etc/systemd/system/autominy.service
+[Unit]
+Description= Autominy service
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=karr
+ExecStart=/home/karr/autostart.sh
+
+[Install]
+WantedBy=multi-user.target
