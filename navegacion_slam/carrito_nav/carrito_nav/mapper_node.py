@@ -2,6 +2,7 @@
 
 Entradas:  /sensors/scan (LaserScan), /nav/odom (pose filtrada)
 Salidas:   /nav/map (OccupancyGrid, latched, ~1 Hz)
+           /nav/map_ref (OccupancyGrid, latched) el mapa cargado, sin cambios: con él se ubica el EKF
 Servicios: /nav/guardar_mapa (Trigger) -> <map_dir>/<map_name>.{pgm,yaml,npz}
 Parámetros clave: map_load (nombre a cargar al iniciar), update (seguir actualizando con el LiDAR)
 """
@@ -52,6 +53,7 @@ class MapperNode(Node):
         self.yaw_rate = 0.0
         self.sensor = None
         self.n_scans = 0
+        self.last_used = None
         self.tf_buf = Buffer()
         self.tf_listener = TransformListener(self.tf_buf, self)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -61,6 +63,9 @@ class MapperNode(Node):
         self.create_service(Trigger, "/nav/guardar_mapa", self.on_save)
         self.create_timer(1.0 / p("publish_hz", 1.0).value, self.publish)
         self.publish()
+        if load:
+            self.ref_pub = self.create_publisher(OccupancyGrid, "/nav/map_ref", latched)
+            self.ref_pub.publish(self.grid_msg())
 
     def on_odom(self, m):
         now = Time.from_msg(m.header.stamp).nanoseconds * 1e-9
@@ -97,11 +102,20 @@ class MapperNode(Node):
         age = (self.get_clock().now() - self.pose_time).nanoseconds * 1e-9
         if age > self.max_pose_age or self.pose_std > self.max_std or abs(self.yaw_rate) > self.max_yaw_rate:
             return
+        # Quieto, el mismo escaneo repetido no aporta: solo uno cada medio segundo
+        now, q = self.get_clock().now().nanoseconds * 1e-9, self.last_used
+        if q is not None and now - q[1] < 0.5 and math.hypot(self.pose[0] - q[0][0], self.pose[1] - q[0][1]) < 0.02 \
+                and abs(math.remainder(self.pose[2] - q[0][2], math.tau)) < 0.02:
+            return
+        self.last_used = (self.pose, now)
         self.grid.integrate_scan(self.pose, self.laser_pose(m.header.frame_id), m.ranges, m.angle_min,
                                  m.angle_increment, m.range_min, m.range_max, self.max_range)
         self.n_scans += 1
 
     def publish(self):
+        self.pub.publish(self.grid_msg())
+
+    def grid_msg(self):
         g = OccupancyGrid()
         g.header.stamp = self.get_clock().now().to_msg()
         g.header.frame_id = self.map_frame
@@ -111,7 +125,7 @@ class MapperNode(Node):
         g.info.origin.position.x, g.info.origin.position.y = float(self.grid.origin[0]), float(self.grid.origin[1])
         g.info.origin.orientation.w = 1.0
         g.data = array.array("b", self.grid.occupancy().reshape(-1).tobytes())
-        self.pub.publish(g)
+        return g
 
     def on_save(self, req, res):
         try:

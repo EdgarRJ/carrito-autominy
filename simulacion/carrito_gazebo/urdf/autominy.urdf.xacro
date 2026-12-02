@@ -1,0 +1,359 @@
+<?xml version="1.0"?>
+<!--
+  AutoMiny v2 (carro 88) para Gazebo Harmonic (gz sim 8) + ROS 2 Jazzy.
+  Geometría y frames copiados del URDF real del NUC (car_description/urdf/car.xacro, respaldo 17-nov):
+  los nombres y poses de base_link, board, camera_*, laser, imu, bno055 son los MISMOS que publica el carro,
+  así que el TF base_link -> camera_color_optical_frame / laser que usan ORB-SLAM3 y carrito_nav coincide.
+
+  Diferencias con el simulador Gazebo Classic del carro:
+  - Tracción: sistema gz AckermannSteering (cmd_vel interno /sim/cmd_vel). El nodo carrito_gazebo/adaptador
+    traduce /actuators/{speed,steering}_normalized (lo mismo que recibe el carro real) a ese cmd_vel.
+  - Cámara: rgbd_camera => color y profundidad ALINEADAS (como aligned_depth_to_color de la RealSense real),
+    intrínsecos ~ los de la D435 real (fx≈615 a 640x480).
+  - Masas realistas (el URDF original pone 30 kg al chasis).
+-->
+<robot name="autominy" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="pkg" value="$(find carrito_gazebo)"/>
+  <xacro:property name="wheel_r" value="0.0325"/>
+  <xacro:property name="wheel_w" value="0.025"/>
+  <xacro:property name="wheelbase" value="0.255"/>
+
+  <xacro:macro name="box_inertia" params="m x y z *origin">
+    <inertial>
+      <xacro:insert_block name="origin"/>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(y*y+z*z)/12}" ixy="0" ixz="0" iyy="${m*(x*x+z*z)/12}" iyz="0" izz="${m*(x*x+y*y)/12}"/>
+    </inertial>
+  </xacro:macro>
+
+  <material name="black"><color rgba="0.1 0.1 0.1 1"/></material>
+  <material name="plastic"><color rgba="0.9 0.9 0.9 0.6"/></material>
+  <material name="imu"><color rgba="0.2 0.5 0.1 1"/></material>
+  <material name="grey"><color rgba="0.6 0.6 0.6 1"/></material>
+
+  <!-- base_link: centro del eje trasero, a nivel del suelo (como en el carro) -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="0.135 0 0.01" rpy="0 0 0"/>
+      <geometry><mesh filename="file://${pkg}/meshes/chasi.dae"/></geometry>
+      <material name="black"/>
+    </visual>
+    <!-- colisión simple (caja) por encima del suelo: solo las ruedas tocan el piso -->
+    <collision>
+      <origin xyz="0.125 0 0.075" rpy="0 0 0"/>
+      <geometry><box size="0.42 0.20 0.07"/></geometry>
+    </collision>
+    <xacro:box_inertia m="2.2" x="0.40" y="0.18" z="0.08">
+      <origin xyz="0.13 0 0.07" rpy="0 0 0"/>
+    </xacro:box_inertia>
+  </link>
+
+  <link name="board">
+    <visual>
+      <origin xyz="0.115 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="file://${pkg}/meshes/board.dae"/></geometry>
+      <material name="plastic"/>
+    </visual>
+    <xacro:box_inertia m="0.3" x="0.3" y="0.15" z="0.01"><origin xyz="0 0 0"/></xacro:box_inertia>
+  </link>
+  <joint name="base_link_board" type="fixed">
+    <parent link="base_link"/><child link="board"/>
+    <origin xyz="0 0 0.07"/>
+  </joint>
+
+  <link name="camera_board">
+    <visual>
+      <geometry><mesh filename="file://${pkg}/meshes/camera_board.dae"/></geometry>
+      <material name="plastic"/>
+    </visual>
+    <xacro:box_inertia m="0.1" x="0.05" y="0.12" z="0.01"><origin xyz="0 0 0"/></xacro:box_inertia>
+  </link>
+  <joint name="board_cameraboard" type="fixed">
+    <parent link="board"/><child link="camera_board"/>
+    <origin xyz="-0.025 0 0.15"/>
+  </joint>
+
+  <!-- soportes de la cámara -->
+  <xacro:macro name="support" params="side y">
+    <link name="support_${side}">
+      <visual>
+        <geometry><cylinder length="0.22" radius="0.004"/></geometry>
+        <material name="black"/>
+      </visual>
+      <xacro:box_inertia m="0.01" x="0.008" y="0.008" z="0.22"><origin xyz="0 0 0"/></xacro:box_inertia>
+    </link>
+    <joint name="board_support_${side}" type="fixed">
+      <parent link="board"/><child link="support_${side}"/>
+      <origin xyz="-0.024 ${y} 0.112"/>
+    </joint>
+  </xacro:macro>
+  <xacro:support side="l" y="0.053"/>
+  <xacro:support side="r" y="-0.053"/>
+
+  <link name="nuc">
+    <visual>
+      <origin xyz="0 0 0.022"/>
+      <geometry><box size="0.11 0.11 0.04"/></geometry>
+      <material name="black"/>
+    </visual>
+    <xacro:box_inertia m="0.7" x="0.11" y="0.11" z="0.04"><origin xyz="0 0 0.022"/></xacro:box_inertia>
+  </link>
+  <joint name="board_nuc" type="fixed">
+    <parent link="board"/><child link="nuc"/>
+    <origin xyz="0.16 0 0"/>
+  </joint>
+
+  <link name="imu">
+    <visual>
+      <geometry><box size="0.066 0.064 0.01"/></geometry>
+      <material name="imu"/>
+    </visual>
+    <xacro:box_inertia m="0.05" x="0.066" y="0.064" z="0.01"><origin xyz="0 0 0"/></xacro:box_inertia>
+  </link>
+  <joint name="board_imu" type="fixed">
+    <parent link="board"/><child link="imu"/>
+    <origin xyz="0.07 -0.017 0"/>
+  </joint>
+
+  <link name="bno055"/>
+  <joint name="joint_board_to_bno055" type="fixed">
+    <parent link="board"/><child link="bno055"/>
+    <origin xyz="0.235 0.0 0.023" rpy="0 0 1.5708"/>
+  </joint>
+
+  <!-- ===== RealSense D435 (mismos frames que realsense2_description / el carro) ===== -->
+  <link name="camera_bottom_screw_frame"/>
+  <joint name="camera_joint" type="fixed">
+    <parent link="camera_board"/><child link="camera_bottom_screw_frame"/>
+    <origin xyz="0.03 0 0.025" rpy="0 0.2 0"/>
+  </joint>
+  <link name="camera_link">
+    <visual>
+      <origin xyz="0 -0.0175 0"/>
+      <geometry><box size="0.025 0.09 0.025"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <xacro:box_inertia m="0.07" x="0.025" y="0.09" z="0.025"><origin xyz="0 0 0"/></xacro:box_inertia>
+  </link>
+  <joint name="camera_link_joint" type="fixed">
+    <parent link="camera_bottom_screw_frame"/><child link="camera_link"/>
+    <origin xyz="0 0.0175 0.0125"/>
+  </joint>
+  <link name="camera_depth_frame"/>
+  <joint name="camera_depth_joint" type="fixed">
+    <parent link="camera_link"/><child link="camera_depth_frame"/>
+    <origin xyz="0 0 0"/>
+  </joint>
+  <link name="camera_depth_optical_frame"/>
+  <joint name="camera_depth_optical_joint" type="fixed">
+    <parent link="camera_depth_frame"/><child link="camera_depth_optical_frame"/>
+    <origin xyz="0 0 0" rpy="-1.5707963267948966 0 -1.5707963267948966"/>
+  </joint>
+  <link name="camera_color_frame"/>
+  <joint name="camera_color_joint" type="fixed">
+    <parent link="camera_depth_frame"/><child link="camera_color_frame"/>
+    <origin xyz="0 0.015 0"/>
+  </joint>
+  <link name="camera_color_optical_frame"/>
+  <joint name="camera_color_optical_joint" type="fixed">
+    <parent link="camera_color_frame"/><child link="camera_color_optical_frame"/>
+    <origin xyz="0 0 0" rpy="-1.5707963267948966 0 -1.5707963267948966"/>
+  </joint>
+
+  <!-- ===== RPLidar A2 ===== -->
+  <link name="lidar_base_link">
+    <visual>
+      <origin xyz="0 0 0.012"/>
+      <geometry><cylinder length="0.024" radius="0.035"/></geometry>
+      <material name="black"/>
+    </visual>
+    <xacro:box_inertia m="0.19" x="0.07" y="0.07" z="0.04"><origin xyz="0 0 0.015"/></xacro:box_inertia>
+  </link>
+  <joint name="lidar_base_joint" type="fixed">
+    <parent link="board"/><child link="lidar_base_link"/>
+    <origin xyz="0.14 0 0.0425"/>
+  </joint>
+  <link name="laser"/>
+  <joint name="lidar_laser_joint" type="fixed">
+    <parent link="lidar_base_link"/><child link="laser"/>
+    <origin xyz="0 0 0.03086" rpy="0 0 3.1415"/>
+  </joint>
+
+  <!-- ===== Ruedas y dirección Ackermann ===== -->
+  <xacro:macro name="wheel" params="name">
+    <link name="${name}">
+      <visual>
+        <geometry><mesh filename="file://${pkg}/meshes/wheel.dae"/></geometry>
+        <material name="black"/>
+      </visual>
+      <collision>
+        <origin rpy="1.5707963 0 0"/>
+        <geometry><cylinder length="${wheel_w}" radius="${wheel_r}"/></geometry>
+      </collision>
+      <inertial>
+        <mass value="0.08"/>
+        <inertia ixx="0.000025" ixy="0" ixz="0" iyy="0.000042" iyz="0" izz="0.000025"/>
+      </inertial>
+    </link>
+    <gazebo reference="${name}">
+      <collision>
+        <surface>
+          <friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction>
+          <contact><ode><kp>1e6</kp><kd>10</kd><min_depth>0.001</min_depth></ode></contact>
+        </surface>
+      </collision>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:macro name="steer_axis" params="side y">
+    <link name="axis_f${side}">
+      <inertial>
+        <mass value="0.03"/>
+        <inertia ixx="0.000005" ixy="0" ixz="0" iyy="0.000005" iyz="0" izz="0.000005"/>
+      </inertial>
+    </link>
+    <joint name="frontwheel_steering_${side == 'l' and 'left' or 'right'}" type="revolute">
+      <parent link="base_link"/><child link="axis_f${side}"/>
+      <origin xyz="${wheelbase} ${y} 0.03"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="-0.60" upper="0.60" effort="10.0" velocity="6.0"/>
+      <dynamics damping="0.01" friction="0.0"/>
+    </joint>
+  </xacro:macro>
+  <xacro:steer_axis side="l" y="0.08"/>
+  <xacro:steer_axis side="r" y="-0.08"/>
+
+  <xacro:wheel name="wheel_fl"/>
+  <xacro:wheel name="wheel_fr"/>
+  <xacro:wheel name="wheel_bl"/>
+  <xacro:wheel name="wheel_br"/>
+
+  <joint name="frontwheel_left" type="continuous">
+    <parent link="axis_fl"/><child link="wheel_fl"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="10" velocity="100"/>
+    <dynamics damping="0.001"/>
+  </joint>
+  <joint name="frontwheel_right" type="continuous">
+    <parent link="axis_fr"/><child link="wheel_fr"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="10" velocity="100"/>
+    <dynamics damping="0.001"/>
+  </joint>
+  <joint name="rearwheel_left" type="continuous">
+    <parent link="base_link"/><child link="wheel_bl"/>
+    <origin xyz="0 0.085 0.03"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="10" velocity="100"/>
+    <dynamics damping="0.001"/>
+  </joint>
+  <joint name="rearwheel_right" type="continuous">
+    <parent link="base_link"/><child link="wheel_br"/>
+    <origin xyz="0 -0.085 0.03"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="10" velocity="100"/>
+    <dynamics damping="0.001"/>
+  </joint>
+
+  <!-- ===================== Plugins y sensores de Gazebo Harmonic ===================== -->
+  <gazebo>
+    <!-- Tracción trasera + dirección Ackermann. Recibe Twist (v, w) en /sim/cmd_vel -->
+    <plugin filename="gz-sim-ackermann-steering-system" name="gz::sim::systems::AckermannSteering">
+      <left_joint>rearwheel_left</left_joint>
+      <right_joint>rearwheel_right</right_joint>
+      <left_steering_joint>frontwheel_steering_left</left_steering_joint>
+      <right_steering_joint>frontwheel_steering_right</right_steering_joint>
+      <kingpin_width>0.16</kingpin_width>
+      <steering_limit>0.60</steering_limit>
+      <wheel_base>${wheelbase}</wheel_base>
+      <wheel_separation>0.17</wheel_separation>
+      <wheel_radius>${wheel_r}</wheel_radius>
+      <min_velocity>-1.5</min_velocity>
+      <max_velocity>1.5</max_velocity>
+      <min_acceleration>-1.5</min_acceleration>
+      <max_acceleration>1.0</max_acceleration>
+      <steer_p_gain>8.0</steer_p_gain>
+      <topic>/sim/cmd_vel</topic>
+      <odom_topic>/sim/wheel_odom</odom_topic>
+      <tf_topic>/sim/wheel_odom_tf</tf_topic>
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_link</child_frame_id>
+      <odom_publish_frequency>50</odom_publish_frequency>
+    </plugin>
+    <!-- Pose real (ground truth) de base_link en el mundo: solo para métricas, el carro real no la tiene -->
+    <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+      <odom_frame>world</odom_frame>
+      <robot_base_frame>base_link</robot_base_frame>
+      <odom_topic>/sim/ground_truth_world</odom_topic>
+      <tf_topic>/sim/ground_truth_tf</tf_topic>
+      <odom_publish_frequency>50</odom_publish_frequency>
+      <dimensions>3</dimensions>
+    </plugin>
+    <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
+      <topic>/sim/joint_states</topic>
+    </plugin>
+  </gazebo>
+
+  <!-- IMU (BNO055): giroscopio con ruido y sesgo -->
+  <gazebo reference="imu">
+    <sensor name="imu_sensor" type="imu">
+      <always_on>true</always_on>
+      <update_rate>100</update_rate>
+      <topic>/sim/imu</topic>
+      <gz_frame_id>imu</gz_frame_id>
+      <imu>
+        <angular_velocity>
+          <x><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev><bias_mean>0.003</bias_mean><bias_stddev>0.001</bias_stddev></noise></x>
+          <y><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev><bias_mean>0.003</bias_mean><bias_stddev>0.001</bias_stddev></noise></y>
+          <z><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev><bias_mean>0.003</bias_mean><bias_stddev>0.001</bias_stddev></noise></z>
+        </angular_velocity>
+        <linear_acceleration>
+          <x><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></z>
+        </linear_acceleration>
+      </imu>
+    </sensor>
+  </gazebo>
+
+  <!-- RPLidar A2: 360 muestras, 10 Hz. range min 0.20 m para no ver los soportes de la cámara (a ~0.17 m) -->
+  <gazebo reference="laser">
+    <sensor name="rplidar" type="gpu_lidar">
+      <always_on>true</always_on>
+      <update_rate>10</update_rate>
+      <topic>/sim/scan</topic>
+      <gz_frame_id>laser</gz_frame_id>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159265</min_angle>
+            <max_angle>3.12413936</max_angle>
+          </horizontal>
+          <vertical><samples>1</samples><min_angle>0</min_angle><max_angle>0</max_angle></vertical>
+        </scan>
+        <range><min>0.20</min><max>8.0</max><resolution>0.01</resolution></range>
+        <noise><type>gaussian</type><mean>0.0</mean><stddev>0.01</stddev></noise>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+  <!-- RealSense D435: color + profundidad alineada, 640x480 a 15 Hz.
+       hfov = 2*atan(320/615.35) = 0.9578 rad  -> fx ≈ 615 como la cámara real -->
+  <gazebo reference="camera_color_frame">
+    <sensor name="d435" type="rgbd_camera">
+      <always_on>true</always_on>
+      <update_rate>15</update_rate>
+      <topic>/sim/camera</topic>
+      <gz_frame_id>camera_color_optical_frame</gz_frame_id>
+      <camera>
+        <horizontal_fov>0.9578</horizontal_fov>
+        <image><width>640</width><height>480</height><format>R8G8B8</format></image>
+        <clip><near>0.05</near><far>30.0</far></clip>
+        <depth_camera><clip><near>0.2</near><far>10.0</far></clip></depth_camera>
+        <noise><type>gaussian</type><mean>0.0</mean><stddev>0.006</stddev></noise>
+      </camera>
+    </sensor>
+  </gazebo>
+</robot>

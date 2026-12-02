@@ -7,6 +7,8 @@ __pycache__/
 build/
 install/
 log/
+# ...pero Pangolin tiene código fuente en include/pangolin/log/ (sin esto el paquete del carro queda incompleto)
+!orbslam3/paquete_carro/Pangolin/components/pango_packetstream/include/pangolin/log/
 # mapas grandes de RTAB-Map (la exportación sí va)
 *.db
 mapa3d/mapas/

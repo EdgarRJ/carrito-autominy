@@ -15,6 +15,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <memory>
 #include <string>
 #include <unistd.h>
@@ -80,6 +81,11 @@ public:
     th_depth_ = declare_parameter("th_depth", 60.0);        // cerca/lejos = baseline * th_depth = 3 m
     depth_factor_ = declare_parameter("depth_map_factor", 1000.0);
     fps_ = declare_parameter("fps", 15);
+    // Un cierre de lazo falso deforma todo el mapa (pasó en la simulación, ver simulacion/LEEME.md)
+    loop_closing_ = declare_parameter("loop_closing", true);
+    // Diferencia máxima entre la foto y la profundidad. Si se pierde un cuadro, ApproximateTime juntaba la foto
+    // con la profundidad del cuadro vecino (66 ms): girando a 0.4 rad/s son ~16 pixeles de desfase.
+    sync_max_ms_ = declare_parameter("sync_max_ms", 25.0);
 
     std::filesystem::create_directories(data_dir_);
 
@@ -194,6 +200,7 @@ private:
     color_sub_.subscribe(this, color_topic_, qos);
     depth_sub_.subscribe(this, depth_topic_, qos);
     sync_ = std::make_shared<message_filters::Synchronizer<SyncPolicy>>(SyncPolicy(10), color_sub_, depth_sub_);
+    sync_->setMaxIntervalDuration(rclcpp::Duration::from_seconds(sync_max_ms_ * 1e-3));
     sync_->registerCallback(&OrbSlam3Rgbd::on_rgbd, this);
     RCLCPP_INFO(get_logger(), "ORB-SLAM3 listo. color=%s depth=%s", color_topic_.c_str(), depth_topic_.c_str());
   }
@@ -203,6 +210,8 @@ private:
     const std::string path = data_dir_ + "/orbslam3_rgbd_generado.yaml";
     const bool rgb = true;  // la RealSense publica rgb8
     std::ofstream f(path);
+    // Siempre con punto decimal: ORB-SLAM3 aborta ("must be a real number") si lee 1000 en vez de 1000.0
+    f << std::fixed << std::setprecision(6);
     f << "%YAML:1.0\n"
       << "File.version: \"1.0\"\n"
       << "Camera.type: \"PinHole\"\n"
@@ -224,6 +233,7 @@ private:
       << "Viewer.KeyFrameSize: 0.05\nViewer.KeyFrameLineWidth: 1.0\nViewer.GraphLineWidth: 0.9\n"
       << "Viewer.PointSize: 2.0\nViewer.CameraSize: 0.08\nViewer.CameraLineWidth: 3.0\n"
       << "Viewer.ViewpointX: 0.0\nViewer.ViewpointY: -0.7\nViewer.ViewpointZ: -3.5\nViewer.ViewpointF: 500.0\n";
+    if (!loop_closing_) f << "loopClosing: 0\n";
     if (!atlas_load_.empty()) f << "System.LoadAtlasFromFile: \"" << atlas_load_ << "\"\n";
     if (!atlas_save_.empty()) f << "System.SaveAtlasToFile: \"" << atlas_save_ << "\"\n";
     RCLCPP_INFO(get_logger(), "Configuración: %s (fx=%.1f fy=%.1f cx=%.1f cy=%.1f %ux%u)", path.c_str(), ci.k[0],
@@ -316,9 +326,9 @@ private:
   std::string voc_, color_topic_, depth_topic_, info_topic_, map_frame_, base_frame_, camera_frame_, data_dir_,
     atlas_load_, atlas_save_;
   std::vector<double> fallback_bc_;
-  double tf_wait_s_, scale_factor_, baseline_, th_depth_, depth_factor_;
+  double tf_wait_s_, sync_max_ms_, scale_factor_, baseline_, th_depth_, depth_factor_;
   int64_t n_features_, n_levels_, ini_fast_, min_fast_, fps_;
-  bool localization_only_, publish_tf_, use_viewer_;
+  bool localization_only_, loop_closing_, publish_tf_, use_viewer_;
 
   // estado
   std::unique_ptr<ORB_SLAM3::System> slam_;

@@ -22,6 +22,7 @@ def generate_launch_description():
         DeclareLaunchArgument("atlas_load", default_value=""),
         DeclareLaunchArgument("atlas_save", default_value=""),
         DeclareLaunchArgument("localizar", default_value="false"),
+        DeclareLaunchArgument("use_sim_time", default_value="false"),  # true solo en la simulación
     ]
     node = Node(
         package="orbslam3_ros2", executable="rgbd_node", name="orbslam3", output="screen",
@@ -37,6 +38,7 @@ def generate_launch_description():
             "atlas_load": ParameterValue(LaunchConfiguration("atlas_load"), value_type=str),
             "atlas_save": ParameterValue(LaunchConfiguration("atlas_save"), value_type=str),
             "localization_only": ParameterValue(LaunchConfiguration("localizar"), value_type=bool),
+            "use_sim_time": ParameterValue(LaunchConfiguration("use_sim_time"), value_type=bool),
         }],
     )
     return LaunchDescription(args + [node])

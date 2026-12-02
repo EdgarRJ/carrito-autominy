@@ -15,6 +15,8 @@ L_MIN, L_MAX = -4.0, 4.0
 
 
 class GridMap:
+    clear_no_echo = False  # True: un rayo sin eco marca libre hasta max_range
+
     def __init__(self, resolution=0.05, size_m=40.0, origin=None):
         self.res = float(resolution)
         n = int(round(size_m / self.res))
@@ -41,10 +43,11 @@ class GridMap:
         r = np.asarray(ranges, dtype=np.float64)
         ang = angle_min + angle_inc * np.arange(r.size)
         valid = np.isfinite(r) & (r > range_min)
-        # Sin eco (inf / > range_max): el rayo libera hasta max_range
+        # Sin eco (inf / > range_max): por defecto no se usa. Puede ser espacio vacío, pero también vidrio o una
+        # superficie negra; liberar esos rayos abría huecos a través de los muebles.
         no_echo = ~np.isfinite(r) | (r >= range_max)
         r = np.where(no_echo, max_range, r)
-        valid = valid | no_echo
+        valid = (valid | no_echo) if self.clear_no_echo else (valid & ~no_echo)
         hit = valid & ~no_echo & (r < max_range)
         r_free = np.minimum(r, max_range)
         if not np.any(valid):

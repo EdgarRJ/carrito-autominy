@@ -63,8 +63,10 @@ class EKF2D:
         Q = np.diag([q_ds ** 2, q_dl ** 2, q_dyaw ** 2])
         self.P = F @ self.P @ F.T + G @ Q @ G.T
 
-    def update_pose(self, z, R):
+    def update_pose(self, z, R, allow_reset=None, count=True):
         """Corrige con una pose absoluta z = (x, y, yaw) con covarianza R (3x3).
+        allow_reset: función que decide si se acepta un salto tras max_rejects rechazos (None = siempre).
+        count=False: un rechazo de esta fuente no cuenta para reiniciar (se usa con el LiDAR).
         Devuelve (aceptada, distancia de Mahalanobis²)."""
         z = np.asarray(z, dtype=float)
         R = np.asarray(R, dtype=float)
@@ -77,9 +79,14 @@ class EKF2D:
         S = self.P + R
         d2 = float(innov @ np.linalg.solve(S, innov))
         if d2 > self.gate:
+            if not count:
+                return False, d2
             self.rejects += 1
             self.n_rejected += 1
             if self.rejects < self.max_rejects:
+                return False, d2
+            if allow_reset is not None and not allow_reset(z):
+                self.rejects = 0          # el salto no se confirma: seguir igual y volver a preguntar más tarde
                 return False, d2
             # Rechazos persistentes: ORB-SLAM3 se relocalizó o la odometría derivó demasiado -> reinicio
             self.reset(z[0], z[1], z[2], R + np.diag([0.02 ** 2, 0.02 ** 2, 0.02 ** 2]))
@@ -90,8 +97,9 @@ class EKF2D:
         self.x[2] = wrap(self.x[2])
         I_KH = np.eye(3) - K
         self.P = I_KH @ self.P @ I_KH.T + K @ R @ K.T  # forma de Joseph (simétrica y PD)
-        self.rejects = 0
-        self.n_updates += 1
+        if count:
+            self.rejects = 0
+            self.n_updates += 1
         return True, d2
 
     def std(self):

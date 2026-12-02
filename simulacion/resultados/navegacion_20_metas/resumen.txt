@@ -1,0 +1,14 @@
+Mapa: 160.0 m² libres, 8.7 m² ocupados
+Recorrido real: 144.7 m en 791 s
+                      ATE (m) ATE alin (m)    max (m)     giro (°)  RPE por metro
+ruedas                  0.840        0.585      1.741         9.14    0.022 m 1.09°
+orb                     0.260        0.259      4.700         6.78    0.417 m 8.39°
+ekf                     0.031        0.031      0.124         0.54    0.021 m 0.48°
+ORB-SLAM3 ubicado el 91.4 % del tiempo; freno de emergencia activo 0.0 s
+
+Metas: llegó a 20 de 20 (a 30 cm o menos de verdad); el carro creyó llegar a 20
+  error_real_m       media 0.034  mediana 0.032  máx 0.067 m
+  error_real_grados  media 28.270  mediana 9.296  máx 164.683 °
+  error_creido_m     media 0.019  mediana 0.018  máx 0.024 m
+  duracion_s         media 37.430  mediana 35.229  máx 68.316 s
+  recorrido_m        media 7.226  mediana 6.349  máx 12.754 m
