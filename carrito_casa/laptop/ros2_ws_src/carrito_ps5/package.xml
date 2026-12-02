@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>carrito_ps5</name>
+  <version>0.1.0</version>
+  <description>Teleoperación del AutoMiny con mando de PS5</description>
+  <maintainer email="edgar.rangelj@outlook.com">ubuntu</maintainer>
+  <license>MIT</license>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>autominy_msgs</exec_depend>
+  <exec_depend>joy</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

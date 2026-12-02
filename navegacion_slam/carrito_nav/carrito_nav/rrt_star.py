@@ -183,6 +183,18 @@ class RRTStar:
 
     # ---------- post-proceso ----------
     def _finish(self, raw, t0, iters, nodes, first):
+        # Si el tramo recto inicial obliga a doblarse de regreso, se quita: la vuelta la da el seguidor
+        if len(raw) > 2:
+            a, b = np.subtract(raw[1], raw[0]), np.subtract(raw[2], raw[1])
+            n = float(np.hypot(*a) * np.hypot(*b))
+            if n > 1e-9 and float(a @ b) / n < math.cos(math.radians(100)) and self.segment_free(raw[0], raw[2]):
+                raw = [raw[0]] + list(raw[2:])
+        # Lo mismo al final: llegar al punto importa más que llegar con cierta orientación
+        if len(raw) > 2:
+            a, b = np.subtract(raw[-2], raw[-3]), np.subtract(raw[-1], raw[-2])
+            n = float(np.hypot(*a) * np.hypot(*b))
+            if n > 1e-9 and float(a @ b) / n < math.cos(math.radians(100)) and self.segment_free(raw[-3], raw[-1]):
+                raw = list(raw[:-2]) + [raw[-1]]
         raw = [np.asarray(p, dtype=float) for p in raw]
         rrt_len = path_length(raw)
         fixed_head = 2 if len(raw) > 2 else 1  # no tocar inicio + tramo de orientación

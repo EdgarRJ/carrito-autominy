@@ -42,6 +42,7 @@ class FollowerNode(Node):
         self.curv_gain = p("curvature_speed_gain", 0.5).value
         self.lookahead = p("lookahead", 0.40).value
         self.goal_tol = p("goal_tolerance", 0.15).value
+        self.goal_stop_ahead = p("goal_stop_ahead", 0.03).value  # parar cuando falte esto hacia adelante (lo que tarda en frenar)
         self.slow_radius = p("slow_radius", 0.6).value
         self.replan_dev = p("replan_deviation", 0.45).value
         self.pose_timeout = p("pose_timeout", 0.5).value
@@ -52,6 +53,15 @@ class FollowerNode(Node):
         self.safety_margin = p("safety_margin", 0.05).value
         self.stop_dist = p("stop_distance", 0.30).value
         self.replan_after = p("replan_after_blocked_s", 2.0).value
+        # El carro trae su propio freno de emergencia (nodo emergency_stop): se detiene sin avisar si el LiDAR ve
+        # algo a <= 0.52 m en ±0.35 rad (adelante) o entre 0.28 y 0.73 m (atrás). Aquí se vigila esa misma zona,
+        # un poco más grande, para replanear en vez de quedarse empujando contra el freno.
+        self.estop_range = p("estop_range", 0.57).value
+        self.estop_cone = p("estop_cone", 0.40).value
+        self.estop_back = p("estop_range_back", [0.28, 0.76]).value
+        self.recover_distance = p("recover_distance", 0.50).value
+        self.max_recoveries = p("max_recoveries", 4).value
+        self.stuck_time = p("stuck_time", 4.0).value
         self.laser = p("fallback_base_to_laser", [0.14, 0.0, math.pi]).value
         self.stop_on_person = p("stop_on_person", True).value
         self.results_dir = os.path.expanduser(p("results_dir", "~/carrito_nav/resultados").value)
@@ -65,6 +75,15 @@ class FollowerNode(Node):
         self.scan_pts = None
         self.person = False
         self.reversing = False
+        self.turn_side, self.turn_dir, self.turn_from = 1.0, -1, None
+        self.turn_target, self.turn_t0 = None, 0.0
+        self.turn_timeout = p("turn_timeout", 40.0).value
+        self.turn_max = p("turn_max_distance", 0.9).value   # m por tramo al dar la vuelta
+        self.recover_from = None      # pose donde empezó a retroceder
+        self.recover_t0 = 0.0
+        self.moved_pose = None        # última pose en la que sí avanzó
+        self.moved_time = 0.0
+        self.best_d = math.inf
         self.blocked_since = None
         self.last_replan = 0.0
         self.trial = None
@@ -97,10 +116,14 @@ class FollowerNode(Node):
         self.goal_yaw = yaw_from_quat(m.poses[-1].pose.orientation)
         self.idx = 0
         self.reversing = False
+        self.recover_from = None
+        self.blocked_since = None
+        self.moved_pose = None
+        self.best_d = math.inf
         if new_goal:
             self.trial = {"inicio": time.time(), "meta": (pts[-1][0], pts[-1][1], self.goal_yaw),
                           "largo_plan": float(np.sum(np.hypot(*np.diff(pts, axis=0).T))), "recorrido": 0.0,
-                          "replans": 0, "paros": 0, "prev": None}
+                          "replans": 0, "paros": 0, "retrocesos": 0, "prev": None}
         else:
             self.trial["replans"] += 1
         self.status = "siguiendo ruta (%d puntos)" % len(pts)
@@ -154,7 +177,71 @@ class FollowerNode(Node):
             box = (x > self.front_x - 0.05) & (x < self.front_x + self.stop_dist) & (np.abs(y) < w)
         else:
             box = (x < -self.rear_x + 0.05) & (x > -self.rear_x - self.stop_dist) & (np.abs(y) < w)
-        return int(np.count_nonzero(box)) >= 2
+        dx, dy = x - self.laser[0], y - self.laser[1]
+        r, a = np.hypot(dx, dy), np.abs(np.arctan2(dy, dx))
+        if forward:
+            cone = (r <= self.estop_range) & (a < self.estop_cone)
+        else:
+            cone = (r > self.estop_back[0]) & (r <= self.estop_back[1]) & (a > math.pi - self.estop_cone)
+        return int(np.count_nonzero(box)) >= 2 or bool(np.any(cone))
+
+    def recover(self, why):
+        """Retrocede un tramo recto y vuelve a planear. Con los intentos agotados, abandona la meta."""
+        if self.trial["retrocesos"] >= self.max_recoveries:
+            self.get_logger().warn("Meta abandonada tras %d retrocesos (%s)" % (self.trial["retrocesos"], why))
+            self.finish("bloqueado")
+            return
+        self.trial["retrocesos"] += 1
+        self.recover_from, self.recover_t0 = self.pose, time.monotonic()
+        self.reversing = False
+        self.blocked_since = None
+        self.get_logger().info("Retrocedo %.2f m: %s" % (self.recover_distance, why))
+
+    def recover_step(self):
+        d = math.hypot(self.pose[0] - self.recover_from[0], self.pose[1] - self.recover_from[1])
+        if d >= self.recover_distance or self.blocked(forward=False) or time.monotonic() - self.recover_t0 > 8.0:
+            self.send(0.0, 0.0)
+            self.recover_from = None
+            self.moved_pose = None
+            self.request_replan("después de retroceder %.2f m" % d)
+            return
+        self.send(-self.reverse_speed, 0.0)
+        self.status = "retrocediendo (%.2f m)" % d
+
+    def bearing(self, q):
+        return wrap(math.atan2(q[1] - self.pose[1], q[0] - self.pose[0]) - self.pose[2])
+
+    def turn_step(self, x, y):
+        t = self.turn_target
+        if abs(self.bearing(t)) < math.radians(40) or math.hypot(t[0] - x, t[1] - y) < 0.25:
+            self.send(0.0, 0.0)
+            self.reversing = False
+            self.moved_pose = None
+            self.request_replan("ya dio la vuelta")   # ruta nueva que salga derecho desde aquí
+            return
+        if time.monotonic() - self.turn_t0 > self.turn_timeout:
+            self.recover("no logró dar la vuelta en %.0f s" % self.turn_timeout)
+            return
+        fwd = self.turn_dir > 0
+        far = math.hypot(x - self.turn_from[0], y - self.turn_from[1]) > self.turn_max
+        if far or self.blocked(forward=fwd) or self.stuck():
+            if self.blocked(forward=not fwd):
+                self.send(0.0, 0.0)
+                self.status = "sin espacio para dar la vuelta"
+                self.recover(self.status)
+                return
+            self.turn_dir, self.turn_from, self.moved_pose = -self.turn_dir, self.pose, None
+            fwd = not fwd
+        # en reversa, girar al revés lleva la nariz al objetivo
+        self.send(self.min_speed if fwd else -self.reverse_speed, self.turn_dir * self.turn_side * self.max_steer_norm)
+        self.status = "dando la vuelta (%s)" % ("adelante" if fwd else "reversa")
+
+    def stuck(self):
+        """True si se le manda avanzar y lleva stuck_time s sin moverse (p. ej. lo detuvo el freno del carro)."""
+        now = time.monotonic()
+        if self.moved_pose is None or math.hypot(self.pose[0] - self.moved_pose[0], self.pose[1] - self.moved_pose[1]) > 0.04:
+            self.moved_pose, self.moved_time = self.pose, now
+        return now - self.moved_time > self.stuck_time
 
     def control(self):
         if self.path is None:
@@ -167,7 +254,18 @@ class FollowerNode(Node):
         pts = self.path
         d_goal = math.hypot(pts[-1][0] - x, pts[-1][1] - y)
         if d_goal < self.goal_tol:
+            # dentro de la tolerancia: seguir hasta el punto más cercano, para no parar siempre en la orilla del círculo
+            ahead = math.cos(th) * (pts[-1][0] - x) + math.sin(th) * (pts[-1][1] - y)
+            self.best_d = min(self.best_d, d_goal)
+            if ahead < self.goal_stop_ahead or d_goal > self.best_d + 0.01 or self.reversing \
+                    or self.recover_from is not None or self.blocked(forward=True):
+                self.finish("ok")
+                return
+        elif self.best_d < math.inf:      # entró al círculo y se salió: también cuenta como llegada
             self.finish("ok")
+            return
+        if self.recover_from is not None:
+            self.recover_step()
             return
         # avance monotónico sobre la ruta
         w = pts[self.idx:min(self.idx + 60, len(pts))]
@@ -186,19 +284,18 @@ class FollowerNode(Node):
         alpha = math.atan2(yr, xr)
         self.carrot_pub.publish(PointStamped(header=self.hdr(), point=self.pt(tgt)))
 
-        # meta detrás del carro: maniobra en reversa hasta que quede adelante
+        # meta detrás del carro: vuelta en tres tiempos (reversa, adelante, reversa...) hasta que quede al frente
         if not self.reversing and abs(alpha) > math.radians(110):
             self.reversing = True
-        elif self.reversing and abs(alpha) < math.radians(50):
-            self.reversing = False
+            # punto fijo, 1 m más adelante en la ruta: si se persiguiera la zanahoria, cambiaría de lado a cada instante
+            arc = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(pts[self.idx:], axis=0).T))])
+            self.turn_target = pts[self.idx + min(int(np.searchsorted(arc, 1.0)), len(arc) - 1)]
+            self.turn_side = math.copysign(1.0, self.bearing(self.turn_target))
+            self.turn_t0 = time.monotonic()
+            self.turn_dir = 1 if self.blocked(forward=False) else -1
+            self.turn_from, self.moved_pose = self.pose, None
         if self.reversing:
-            if self.blocked(forward=False):
-                self.send(0.0, 0.0)
-                self.status = "obstáculo atrás"
-                return
-            steer = -math.copysign(self.max_steer_norm, yr)  # en reversa, girar al revés lleva la nariz al objetivo
-            self.send(-self.reverse_speed, steer)
-            self.status = "maniobra en reversa"
+            self.turn_step(x, y)
             return
 
         L = max(math.hypot(xr, yr), 1e-3)
@@ -223,11 +320,14 @@ class FollowerNode(Node):
                 if self.trial:
                     self.trial["paros"] += 1
             elif time.monotonic() - self.blocked_since > self.replan_after and stop_reason.startswith("obst"):
-                self.request_replan(stop_reason)
-                self.blocked_since = time.monotonic()
+                self.recover(stop_reason)
+                return
             self.status = "DETENIDO: " + stop_reason
             return
         self.blocked_since = None
+        if self.stuck():
+            self.recover("no avanza (¿freno de emergencia del carro?)")
+            return
         self.send(speed, steer)
         self.status = "siguiendo: meta a %.2f m, v=%.2f, dir=%.2f" % (d_goal, speed, steer)
 
@@ -248,7 +348,7 @@ class FollowerNode(Node):
                    "final_x": self.pose[0], "final_y": self.pose[1], "final_yaw": self.pose[2],
                    "error_pos_m": math.hypot(ex, ey), "error_yaw_deg": math.degrees(eyaw),
                    "duracion_s": time.time() - t["inicio"], "largo_plan_m": t["largo_plan"],
-                   "recorrido_m": t["recorrido"], "replans": t["replans"], "paros": t["paros"]}
+                   "recorrido_m": t["recorrido"], "replans": t["replans"], "paros": t["paros"], "retrocesos": t["retrocesos"]}
             path = os.path.join(self.results_dir, "metas.csv")
             new = not os.path.exists(path)
             with open(path, "a", newline="") as f:

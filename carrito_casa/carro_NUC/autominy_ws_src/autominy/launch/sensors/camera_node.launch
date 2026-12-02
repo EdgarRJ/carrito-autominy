@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<launch>
+  <!--node pkg="camera_comp" exec="camera_node_bak29abr" name="camera_node_bak29abr"/-->
+  <node pkg="camera_comp" exec="camera_node" name="camera_node"/>
+</launch>
+

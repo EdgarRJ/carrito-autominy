@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from carrito_nav.ekf import EKF2D  # noqa: E402
 from carrito_nav.grid import GridMap, inflate  # noqa: E402
 from carrito_nav.rrt_star import RRTStar, max_curvature, path_length  # noqa: E402
+from carrito_nav.scanmatch import ScanMatcher, scan_points  # noqa: E402
 
 
 def mundo_lab(res=0.05):
@@ -84,6 +85,24 @@ def test_ekf_fusiona_y_rechaza_atipicos():
     e_odo = np.hypot(*(odo[:2] - truth[:2]))
     assert 1 <= ekf.n_rejected <= 4 and e_ekf < 0.05 and e_ekf < e_odo / 5
     print("EKF: error final %.3f m (solo odometría %.3f m), rechazados %d" % (e_ekf, e_odo, ekf.n_rejected))
+
+
+def test_scanmatch_corrige_pose_y_detecta_pose_falsa():
+    occ, origin, res = mundo_lab()
+    ang = np.linspace(-math.pi, math.pi, 360, endpoint=False)
+    sm = ScanMatcher(occ, res, origin)
+    rng = np.random.default_rng(1)
+    errs = []
+    for pose in [(1.0, 1.0, 0.0), (2.0, 4.5, 0.5), (4.0, 5.0, -0.3), (8.5, 1.5, 2.0)]:
+        r = raycast(occ, origin, res, pose, ang) + rng.normal(0, 0.01, ang.size)
+        pts = scan_points(r, ang[0], ang[1] - ang[0], 0.15, 12.0, (0.0, 0.0, 0.0))
+        p, cov, sc = sm.match(np.array(pose) + [0.12, -0.10, 0.06], pts)
+        errs.append(math.hypot(p[0] - pose[0], p[1] - pose[1]))
+        assert errs[-1] < 0.06 and abs(p[2] - pose[2]) < 0.03, (pose, p)
+        assert sc > 0.7 and np.all(np.linalg.eigvalsh(cov) > 0)
+        falsa = (pose[0] + 1.0, pose[1], pose[2] + math.pi)      # relocalización falsa, volteada 180°
+        assert sm.score(falsa, pts) < 0.6 * sm.score(pose, pts), (sm.score(falsa, pts), sm.score(pose, pts))
+    print("scan matching: error máximo %.3f m (entrando con 0.16 m)" % max(errs))
 
 
 def raycast(occ, origin, res, pose, ang, rmax=12.0):

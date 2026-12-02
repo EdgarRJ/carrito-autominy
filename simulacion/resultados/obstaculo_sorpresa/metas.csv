@@ -1,0 +1,3 @@
+fecha,resultado,meta_x,meta_y,meta_yaw,final_x,final_y,final_yaw,error_pos_m,error_yaw_deg,duracion_s,largo_plan_m,recorrido_m,replans,paros,retrocesos
+2026-12-02 01:18:30,ok,7.5,0.4,0.0,7.4781,0.4034,-0.1625,0.0222,-9.3126,54.3792,7.6241,9.9115,2,2,2
+2026-12-02 01:19:16,ok,0.1,1.2,3.1416,0.1281,1.1981,3.0791,0.0282,-3.5817,42.7882,7.4389,8.6287,2,0,0

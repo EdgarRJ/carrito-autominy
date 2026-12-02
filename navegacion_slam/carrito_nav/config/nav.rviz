@@ -1,0 +1,22 @@
+Panels:
+  - {Class: rviz_common/Displays, Name: Displays}
+  - {Class: rviz_common/Views, Name: Views}
+Visualization Manager:
+  Class: ""
+  Displays:
+    - {Class: rviz_default_plugins/Map, Name: Mapa, Enabled: true, Topic: {Value: /nav/map, Durability Policy: Transient Local, Reliability Policy: Reliable}, Alpha: 0.8, Color Scheme: map}
+    - {Class: rviz_default_plugins/LaserScan, Name: LiDAR, Enabled: true, Topic: {Value: /sensors/scan, Reliability Policy: Best Effort}, Size (m): 0.04, Style: Flat Squares, Color Transformer: FlatColor, Color: 255; 60; 60}
+    - {Class: rviz_default_plugins/Path, Name: Ruta, Enabled: true, Topic: {Value: /nav/plan, Durability Policy: Transient Local}, Color: 0; 160; 0, Line Style: Billboards, Line Width: 0.04}
+    - {Class: rviz_default_plugins/Marker, Name: Arbol RRT*, Enabled: true, Topic: {Value: /nav/rrt_tree, Durability Policy: Transient Local}}
+    - {Class: rviz_default_plugins/Path, Name: ORB-SLAM3, Enabled: true, Topic: {Value: /orbslam3/path, Durability Policy: Transient Local}, Color: 200; 0; 200}
+    - {Class: rviz_default_plugins/Odometry, Name: Pose EKF, Enabled: true, Topic: {Value: /nav/odom}, Keep: 1, Covariance: {Value: false}}
+    - {Class: rviz_default_plugins/RobotModel, Name: Carro, Enabled: true, Description Topic: {Value: /robot_description}}
+    - {Class: rviz_default_plugins/Image, Name: Camara, Enabled: true, Topic: {Value: /sensors/camera/color/image_raw, Reliability Policy: Best Effort}}
+  Global Options: {Fixed Frame: orb_map, Background Color: 80; 80; 80, Frame Rate: 30}
+  Tools:
+    - {Class: rviz_default_plugins/MoveCamera}
+    - {Class: rviz_default_plugins/SetGoal, Topic: {Value: /goal_pose}}
+    - {Class: rviz_default_plugins/PublishPoint, Topic: {Value: /nav/goal_point}}
+  Views:
+    Current: {Class: rviz_default_plugins/TopDownOrtho, Name: Arriba, Scale: 55, X: 5, Y: 3, Angle: 0}
+Window Geometry: {Width: 1400, Height: 900}

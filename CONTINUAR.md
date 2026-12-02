@@ -5,6 +5,12 @@
 > Si usas Claude Code en la HP, empieza con: *"lee CONTINUAR.md y sigue con los pendientes"*.
 > Repo: `github.com/EdgarRJ/carrito-autominy` (privado).
 
+> **Actualización del 2 de diciembre de 2026: la práctica completa ya funciona en Gazebo**
+> (mapear, ubicarse, 20 de 20 metas, obstáculo sorpresa). **Lee `simulacion/LEEME.md`**: trae los resultados,
+> los pasos para el laboratorio y las fallas corregidas. Donde este documento diga que los nodos están
+> "sin probar" o que falta el launch, vale lo de `simulacion/LEEME.md`.
+> Lo que falta: copiarlo al carro (nada de esto se ha probado en el carro real), medir ahí, reporte y video.
+
 ---
 
 ## 0. Resumen en 30 segundos
@@ -77,9 +83,12 @@
 | Nodo ROS 2 de ORB-SLAM3 | `orbslam3/ros2/orbslam3_ros2/` → carro `~/orb_ws` | ⚠️ compilado, pero la 1.ª prueba real falló por 2 errores **ya corregidos aquí, sin copiar al carro** (§5.3) |
 | Script de manejo | `orbslam3/carro_orbslam.sh` | ✅ escrito (mapear/localizar/detener/estado/log/traer); falta probarlo |
 | EKF / rejilla / RRT\* (núcleo) | `navegacion_slam/carrito_nav/carrito_nav/{ekf,grid,rrt_star}.py` | ✅ **probados**: `python3 test/test_nucleo.py` (4 OK) |
-| Nodos ROS de navegación | `carrito_nav/{ekf,mapper,planner,follower,sim}_node.py` | ⚠️ **escritos, compilan (py_compile), sin ejecutar** |
-| Launch y config de `carrito_nav` | `carrito_nav/launch`, `config` | ❌ **faltan** (carpetas vacías) |
-| Métricas, reporte, video | — | ❌ pendientes |
+| Nodos ROS de navegación | `carrito_nav/{ekf,mapper,planner,follower}_node.py` | ✅ **probados en Gazebo** (2-dic); ❌ no probados en el carro. `sim_node.py` ya no se usa |
+| Comparación LiDAR–mapa | `carrito_nav/scanmatch.py` | ✅ nuevo: corrige la pose y rechaza saltos falsos de ORB-SLAM3 |
+| Launch y config de `carrito_nav` | `launch/nav.launch.py`, `config/nav.yaml`, `config/nav.rviz` | ✅ sirven igual en Gazebo y en el carro |
+| Simulación Gazebo | `simulacion/` | ✅ ver `simulacion/LEEME.md` |
+| Métricas y figuras | `simulacion/evaluar.py` | ✅ en simulación; ❌ faltan las del carro |
+| Reporte y video | — | ❌ pendientes |
 
 ### Resultados de las pruebas del núcleo (test/test_nucleo.py)
 
@@ -286,13 +295,13 @@ Datos del carro que usa (sacados del URDF y de la práctica anterior):
    ./carro_orbslam.sh localizar prueba   # debe llegar a estado 2 relocalizado (prueba de los parches)
    ```
    Revisar también que exista la TF `base_link → camera_color_optical_frame`; si no, se usa el respaldo.
-2. **`carrito_nav`: launch y config, y probar en el simulador (2–3 h):**
+2. ✅ **HECHO el 2-dic en Gazebo** (`simulacion/LEEME.md`). ~~`carrito_nav`: launch y config, y probar en el simulador:~~
    - Escribir `launch/sim.launch.py` (sim + ekf + mapper + planner + follower),
      `launch/mapeo.launch.py` (ekf + mapper) y `launch/navegacion.launch.py` (ekf + mapper con
      `map_load` + planner + follower), más `config/nav.yaml` y un `.rviz`.
    - Compilar con `colcon build --symlink-install --packages-select carrito_nav`.
    - Correr el simulador y mandar metas con RViz "2D Goal Pose". Revisar `metas.csv` y `planes.csv`.
-3. **Subir `carrito_nav` al carro** (Python; copiar a `~/orb_ws/src` y `colcon build`).
+3. **Subir `carrito_nav` al carro** (Python; copiar a `~/orb_ws/src` y `colcon build`). Pasos en `simulacion/LEEME.md` §4.
    - Calibrar en el laboratorio: `steering_sign`, `speed_sign`, la equivalencia de velocidad normalizada
      a m/s, `imu_yaw_sign` y la TF del LiDAR.
 4. **1.ª sesión de laboratorio:**

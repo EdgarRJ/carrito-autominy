@@ -1,0 +1,7 @@
+Mapa: 170.4 m² libres, 9.6 m² ocupados
+Recorrido real: 106.9 m en 455 s
+                      ATE (m) ATE alin (m)    max (m)     giro (°)  RPE por metro
+ruedas                  2.328        1.515      5.489        26.46    0.024 m 0.77°
+orb                     1.932        1.911      9.770        48.61    0.728 m 16.35°
+ekf                     0.259        0.242      1.257         2.49    0.012 m 0.42°
+ORB-SLAM3 ubicado el 100.0 % del tiempo; freno de emergencia activo 0.0 s
