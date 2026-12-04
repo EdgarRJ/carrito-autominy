@@ -1,0 +1,24 @@
+<svg viewBox="0 0 480 340" role="img" aria-label="Celular en tripié que graba a la vez la pantalla y el carro, sin cortes" xmlns="http://www.w3.org/2000/svg"><rect x="10" y="10" width="460" height="320" rx="10" style="fill:var(--floor);stroke:var(--line);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<path d="M98 152 L300 34 H464 V292 H300 L98 180 Z" style="fill:var(--bg);stroke:var(--line);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<path d="M98 152 L300 34 H464 V292 H300 L98 180" fill="none" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:7 6"/>
+<rect x="64" y="118" width="34" height="92" rx="6" style="fill:var(--panel);stroke:var(--ink);stroke-width:3;stroke-linejoin:round;stroke-linecap:round"/>
+<rect x="70" y="128" width="22" height="66" rx="0" style="fill:var(--a)"/>
+<circle cx="81" cy="202" r="4" style="fill:var(--ink)"/>
+<line x1="81" y1="210" x2="81" y2="232" fill="none" style="fill:none;stroke:var(--ink);stroke-width:4;stroke-linejoin:round;stroke-linecap:round"/>
+<line x1="81" y1="232" x2="48" y2="306" fill="none" style="fill:none;stroke:var(--ink);stroke-width:4;stroke-linejoin:round;stroke-linecap:round"/>
+<line x1="81" y1="232" x2="114" y2="306" fill="none" style="fill:none;stroke:var(--ink);stroke-width:4;stroke-linejoin:round;stroke-linecap:round"/>
+<line x1="81" y1="232" x2="81" y2="310" fill="none" style="fill:none;stroke:var(--ink);stroke-width:4;stroke-linejoin:round;stroke-linecap:round"/>
+<text x="81" y="52" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">Celular en tripié</text>
+<rect x="316" y="60" width="128" height="82" rx="5" style="fill:var(--panel);stroke:var(--ink);stroke-width:3;stroke-linejoin:round;stroke-linecap:round"/>
+<rect x="324" y="68" width="112" height="66" rx="0" style="fill:var(--bg);stroke:var(--line);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round"/>
+<path d="M336 122 C360 120 366 92 388 92 C408 92 414 84 422 80" fill="none" style="fill:none;stroke:var(--b);stroke-width:4;stroke-linejoin:round;stroke-linecap:round"/>
+<path d="M332 74 H428" fill="none" style="fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:round;stroke-linecap:round"/>
+<path d="M302 152 H458 L446 142 H314 Z" style="fill:var(--panel);stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<text x="380" y="174" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">Pantalla con RViz</text>
+<g transform="translate(344 236) rotate(0) scale(1.6)"><rect x="-4" y="-12.7" width="8" height="4.4" rx="1" style="fill:var(--ink)"/><rect x="-4" y="8.3" width="8" height="4.4" rx="1" style="fill:var(--ink)"/><rect x="21.5" y="-12.7" width="8" height="4.4" rx="1" style="fill:var(--ink)"/><rect x="21.5" y="8.3" width="8" height="4.4" rx="1" style="fill:var(--ink)"/><rect x="-8" y="-11" width="41" height="22" rx="3" style="fill:var(--car);stroke:var(--ink);stroke-width:1.0;stroke-linejoin:round;stroke-linecap:round"/><polygon points="27,-6 33,0 27,6" style="fill:var(--panel)"/><circle cx="14" cy="0" r="4.5" style="fill:var(--panel);stroke:var(--ink);stroke-width:0.875;stroke-linejoin:round;stroke-linecap:round"/></g>
+<path d="M404 236 H428" fill="none" style="fill:none;stroke:var(--b);stroke-width:4;stroke-linejoin:round;stroke-linecap:round"/>
+<polygon points="440,236 428.2,241.5 428.2,230.5" style="fill:var(--b)"/>
+<text x="380" y="280" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">El carro</text>
+<rect x="178" y="300" width="124" height="26" rx="13" style="fill:var(--a)"/>
+<text x="240" y="318" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--panel)">Sin cortes</text>
+<text x="316" y="318" text-anchor="start" font-size="14" font-weight="400" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">Los dos en cuadro</text></svg>

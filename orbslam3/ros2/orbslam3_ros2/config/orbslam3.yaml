@@ -14,3 +14,4 @@ orbslam3:
     fps: 15
     use_viewer: false
     publish_tf: false
+    image_reliable: true    # la RealSense del carro publica en RELIABLE

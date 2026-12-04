@@ -1,0 +1,88 @@
+# COMANDOS DEL LABORATORIO. Copia solo las lineas que NO empiezan con #
+# Pega una linea a la vez y espera a que termine.
+# Contrasena del carro: robotrobot
+#
+# SIEMPRE LAS MISMAS 4 TERMINALES
+#   A = comandos
+#   B = RViz, el mapa en pantalla     queda ocupada
+#   C = mando de PS5                  queda ocupada
+#   D = boton de alto                 queda ocupada
+
+
+# ===== 0. CONECTARSE (te quedas sin internet) ===== TERMINAL A
+nmcli con up carrito
+ros2 daemon stop
+cd ~/Documentos/proyectos/Robótica/carrito
+
+# ===== 1. ACTUALIZAR EL CARRO (obligatorio) ===== TERMINAL A
+# Deben salir 7 lineas que empiezan con OK
+./carro.sh subir
+
+# ===== 2. CALIBRAR, RUEDAS EN EL AIRE ===== TERMINAL A
+./carro.sh calibrar
+
+
+# ===== 3. MAPEAR =====
+# TERMINAL A. Repite estado hasta que diga ORB OK
+./carro.sh mapear lab
+./carro.sh estado
+
+# TERMINAL B
+cd ~/Documentos/proyectos/Robótica/carrito
+./carro.sh rviz
+
+# TERMINAL C. Se maneja con L1 y R2
+mando max_speed:=0.12
+
+# De regreso en la marca. TERMINAL A: anota la pose
+./carro.sh estado
+
+# TERMINAL C: Ctrl+C para cerrar mando. Luego TERMINAL A
+# Debe decir: mapa guardado   y   ORB-SLAM3 detenido
+./carro.sh terminar
+./carro.sh traer
+
+
+# ===== 4. NAVEGAR, CON MANDO CERRADO =====
+# TERMINAL A. Repite estado hasta ver ORB OK y LiDAR de 0.7 o mas
+./carro.sh navegar lab3
+./carro.sh estado
+
+# TERMINAL B, si cerraste RViz
+cd ~/Documentos/proyectos/Robótica/carrito
+./carro.sh rviz
+
+# TERMINAL D, DESPUES de navegar. Dejarla abierta: ENTER = ALTO
+# Debe decir: Carro a la vista.  Navegacion lista.
+cd ~/Documentos/proyectos/Robótica/carrito
+./carro.sh freno
+
+
+# ===== 5. GUARDAR 10 PUNTOS =====
+# TERMINAL C: lleva el carro a cada punto
+mando max_speed:=0.12
+
+# TERMINAL A: guarda en cada punto, cambiando el numero de p1 a p10
+./carro.sh metas guardar p1
+./carro.sh metas lista
+
+# ===== 6. MEDIR 20 METAS =====
+# TERMINAL C: Ctrl+C para cerrar mando. TERMINAL D sigue abierta
+# TERMINAL A. Correrlo dos veces = 20 metas
+./carro.sh metas probar p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
+
+
+# ===== 7. GUARDAR Y SALIR ===== TERMINAL A
+./carro.sh terminar
+./carro.sh traer
+./carro.sh restaurar
+python3 evaluar_carro.py --mapa lab3
+nmcli con up wls-Robotica
+
+
+# ===== SI EL MAPA SE LLAMA lab2 ===== TERMINAL A
+./carro.sh mapear lab2
+./carro.sh navegar lab2
+./carro.sh metas guardar p1 --mapa lab2
+./carro.sh metas probar p1 p2 p3 --mapa lab2
+python3 evaluar_carro.py --mapa lab2

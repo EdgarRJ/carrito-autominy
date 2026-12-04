@@ -49,8 +49,10 @@ class SimNode(Node):
         p = self.declare_parameter
         self.world, self.res = hall_lab()
         self.wheelbase = 0.255
-        self.max_left, self.max_right = 0.512, 0.498
-        self.speed_gain = p("speed_gain", 1.0).value     # m/s por unidad normalizada
+        self.max_left, self.max_right = 0.50, 0.50
+        self.speed_gain = p("speed_gain", 2.0).value     # m/s por unidad normalizada (hardware_calibration del carro)
+        # Como el carro real: reversa débil, postes propios en el LiDAR, IMU sin sincronizar y freno de emergencia
+        self.como_carro = p("como_carro", True).value
         self.dt = 0.02
         self.init = tuple(p("initial_pose", [1.0, 1.0, 0.0]).value)
         self.truth = list(self.init)
@@ -84,6 +86,9 @@ class SimNode(Node):
         ident.transform.rotation.w = 1.0
         st.sendTransform(ident)
         self.create_timer(self.dt, self.step)
+        self.imu_w = 0.0
+        self.ahead = self.behind = False
+        self.create_timer(0.0101, self.publish_imu)
         self.get_logger().info("Simulador listo: hall 12x8 m, carro en %s" % (self.init,))
 
     def step(self):
@@ -91,6 +96,12 @@ class SimNode(Node):
         now = self.get_clock().now()
         # dinámica: primer orden en velocidad y dirección
         target_v = self.cmd_v * self.speed_gain
+        if self.como_carro and target_v != 0.0:
+            # PWM = v*189.4 + 21 (21 = lo que cuesta vencer la fricción): en reversa el +21 resta fuerza
+            pwm = 0.0 if abs(target_v) < 0.05 else target_v * 189.4 + 21.0
+            target_v = math.copysign(max(0.0, abs(pwm) - 21.0) / 189.4, pwm)
+            if (target_v > 0 and self.ahead) or (target_v < 0 and self.behind):
+                target_v = 0.0
         self.v += (target_v - self.v) * min(1.0, self.dt / 0.25)
         tgt_d = self.cmd_d * (self.max_left if self.cmd_d >= 0 else self.max_right)
         self.delta += (tgt_d - self.delta) * min(1.0, self.dt / 0.10)
@@ -118,11 +129,7 @@ class SimNode(Node):
         t.transform.translation.x, t.transform.translation.y = self.odo[0], self.odo[1]
         set_quat(t.transform.rotation, self.odo[2])
         self.tf.sendTransform(t)
-        imu = Imu()
-        imu.header.stamp, imu.header.frame_id = stamp, "imu"
-        imu.angular_velocity.z = dth / self.dt + self.gyro_bias + self.rng.normal(0, 0.003)
-        imu.orientation.w = 1.0
-        self.imu_pub.publish(imu)
+        self.imu_w = dth / self.dt
         rel = compose(inverse(self.init), self.truth)  # pose en orb_map
         gt = Odometry()
         gt.header.stamp, gt.header.frame_id, gt.child_frame_id = stamp, "orb_map", "base_link"
@@ -148,6 +155,13 @@ class SimNode(Node):
             cov[35] = 0.02 ** 2
             m.pose.covariance = cov
             self.orb_pub.publish(m)
+
+    def publish_imu(self):
+        imu = Imu()
+        imu.header.stamp, imu.header.frame_id = self.get_clock().now().to_msg(), "imu"
+        imu.angular_velocity.z = self.imu_w + self.gyro_bias + self.rng.normal(0, 0.003)
+        imu.orientation.w = 1.0
+        self.imu_pub.publish(imu)
 
     def occupied(self, xs, ys):
         ix = (np.asarray(xs) / self.res).astype(int)
@@ -177,6 +191,12 @@ class SimNode(Node):
         occ = self.occupied(xs, ys)
         first = np.where(occ.any(axis=1), occ.argmax(axis=1), -1)
         r = np.where(first >= 0, t[np.maximum(first, 0)], np.inf) + self.rng.normal(0, 0.01, n)
+        if self.como_carro:
+            b = np.abs(np.arctan2(np.sin(a + math.pi), np.cos(a + math.pi)))
+            self.ahead = bool(np.any((b < 0.35) & (r > 0.07) & (r <= 0.52)))
+            self.behind = bool(np.any((b > math.pi - 0.35) & (r > 0.28) & (r <= 0.73)))
+            for grados, d in ((164, 0.23), (165, 0.23), (-84, 0.18), (-83, 0.18)):   # medido en el carro
+                r[int(round((math.radians(grados) % math.tau) / math.tau * n)) % n] = d
         m = LaserScan()
         m.header.stamp, m.header.frame_id = stamp, "laser"
         m.angle_min, m.angle_max, m.angle_increment = -math.pi, math.pi - 2 * math.pi / n, 2 * math.pi / n

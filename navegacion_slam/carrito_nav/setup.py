@@ -25,6 +25,11 @@ setup(
             "planner_node = carrito_nav.planner_node:main",
             "follower_node = carrito_nav.follower_node:main",
             "sim_node = carrito_nav.sim_node:main",
+            "vigilante_node = carrito_nav.vigilante_node:main",
+            "registro_node = carrito_nav.registro_node:main",
+            "calibrar = carrito_nav.calibrar:main",
+            "metas_carro = carrito_nav.metas_carro:main",
+            "freno = carrito_nav.freno:main",
         ],
     },
 )

@@ -1,0 +1,33 @@
+<svg viewBox="0 0 480 340" role="img" aria-label="Control de PS5: mantener L1, R2 avanza, L2 reversa, stick izquierdo dirección" xmlns="http://www.w3.org/2000/svg"><rect x="118" y="62" width="66" height="24" rx="8" style="fill:var(--panel);stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<rect x="296" y="62" width="66" height="24" rx="8" style="fill:var(--b);stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<rect x="112" y="88" width="78" height="20" rx="8" style="fill:var(--c);stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<rect x="290" y="88" width="78" height="20" rx="8" style="fill:var(--panel);stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<path d="M130 112 H350 C392 112 404 150 412 200 C420 256 410 286 384 286 C356 286 346 240 318 228 H162 C134 240 124 286 96 286 C70 286 60 256 68 200 C76 150 88 112 130 112 Z" style="fill:var(--panel);stroke:var(--ink);stroke-width:3;stroke-linejoin:round;stroke-linecap:round"/>
+<rect x="192" y="122" width="96" height="46" rx="8" fill="none" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<circle cx="194" cy="200" r="23" style="fill:var(--c);stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<circle cx="194" cy="200" r="11" style="fill:var(--panel);stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<circle cx="286" cy="200" r="23" fill="none" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<circle cx="286" cy="200" r="11" fill="none" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<circle cx="348" cy="140" r="7" fill="none" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<circle cx="348" cy="176" r="7" fill="none" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<circle cx="330" cy="158" r="7" fill="none" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<circle cx="366" cy="158" r="7" fill="none" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<path d="M132 140 v12 h12 v12 h-12 v12 h-12 v-12 h-12 v-12 h12 v-12 Z" fill="none" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<text x="151" y="79" text-anchor="middle" font-size="14" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">L2</text>
+<text x="151" y="103" text-anchor="middle" font-size="14" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--panel)">L1</text>
+<text x="329" y="103" text-anchor="middle" font-size="14" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--muted)">R1</text>
+<text x="329" y="79" text-anchor="middle" font-size="14" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--panel)">R2</text>
+<path d="M110 98 H84" fill="none" style="fill:none;stroke:var(--c);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round"/>
+<text x="80" y="94" text-anchor="end" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">Mantener</text>
+<text x="80" y="112" text-anchor="end" font-size="14" font-weight="400" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--muted)">siempre</text>
+<path d="M364 74 H388" fill="none" style="fill:none;stroke:var(--b);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round"/>
+<text x="393" y="79" text-anchor="start" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">Avanzar</text>
+<path d="M151 60 V48" fill="none" style="fill:none;stroke:var(--muted);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round"/>
+<text x="151" y="22" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">Reversa</text>
+<text x="151" y="41" text-anchor="middle" font-size="14" font-weight="400" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--muted)">(puede no tener fuerza)</text>
+<path d="M194 224 V262" fill="none" style="fill:none;stroke:var(--c);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round"/>
+<path d="M172 200 h-10 M216 200 h10" fill="none" style="fill:none;stroke:var(--panel);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<line x1="186" y1="302" x2="159.2" y2="302" fill="none" style="fill:none;stroke:var(--c);stroke-width:3;stroke-linejoin:round;stroke-linecap:round"/><polygon points="152,302 160.2,298.2 160.2,305.8" style="fill:var(--c)"/>
+<line x1="202" y1="302" x2="228.8" y2="302" fill="none" style="fill:none;stroke:var(--c);stroke-width:3;stroke-linejoin:round;stroke-linecap:round"/><polygon points="236,302 227.8,305.8 227.8,298.2" style="fill:var(--c)"/>
+<text x="194" y="284" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">Dirección</text>
+<text x="240" y="330" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--d)">Suelta L1 y el carro se detiene</text></svg>

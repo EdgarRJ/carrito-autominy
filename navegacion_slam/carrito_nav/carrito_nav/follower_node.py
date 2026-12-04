@@ -14,7 +14,7 @@ import time
 import numpy as np
 import rclpy
 from autominy_msgs.msg import NormalizedSpeedCommand, NormalizedSteeringCommand
-from geometry_msgs.msg import PointStamped
+from geometry_msgs.msg import PointStamped, PoseStamped
 from nav_msgs.msg import Odometry, Path
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
@@ -23,6 +23,7 @@ from std_msgs.msg import Bool, Empty, String
 from std_srvs.srv import Trigger
 
 from .geom import wrap, yaw_from_quat
+from .lidar import sin_carro
 
 
 class FollowerNode(Node):
@@ -39,6 +40,9 @@ class FollowerNode(Node):
         self.cruise = p("cruise_speed", 0.12).value
         self.min_speed = p("min_speed", 0.07).value
         self.reverse_speed = p("reverse_speed", 0.08).value
+        # El carro convierte m/s a PWM como v*189.4 + 21: ese +21 ayuda al ir adelante y ESTORBA en reversa
+        # (reverse_speed 0.08 daría PWM -9, contra +51 de frente). Aquí se compensa.
+        self.reverse_offset = p("reverse_offset", 0.0).value
         self.curv_gain = p("curvature_speed_gain", 0.5).value
         self.lookahead = p("lookahead", 0.40).value
         self.goal_tol = p("goal_tolerance", 0.15).value
@@ -63,17 +67,21 @@ class FollowerNode(Node):
         self.max_recoveries = p("max_recoveries", 4).value
         self.stuck_time = p("stuck_time", 4.0).value
         self.laser = p("fallback_base_to_laser", [0.14, 0.0, math.pi]).value
+        self.scan_timeout = p("scan_timeout", 0.6).value       # sin LiDAR reciente no se avanza
+        self.person_timeout = p("person_timeout", 1.5).value   # si YOLO deja de avisar, ya no cuenta
         self.stop_on_person = p("stop_on_person", True).value
         self.results_dir = os.path.expanduser(p("results_dir", "~/carrito_nav/resultados").value)
         os.makedirs(self.results_dir, exist_ok=True)
 
         self.path = None
+        self.pending = False      # hay una meta pedida cuya ruta todavía no llega
         self.goal_yaw = None
         self.idx = 0
         self.pose = None
         self.pose_time = None
         self.scan_pts = None
         self.person = False
+        self.person_t = self.scan_t = -1e9
         self.reversing = False
         self.turn_side, self.turn_dir, self.turn_from = 1.0, -1, None
         self.turn_target, self.turn_t0 = None, 0.0
@@ -95,6 +103,9 @@ class FollowerNode(Node):
         self.reached_pub = self.create_publisher(Bool, "/nav/goal_reached", 10)
         self.replan_pub = self.create_publisher(Empty, "/nav/replan", 10)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        # antes que la ruta: solo se acepta una ruta si alguien pidió la meta y no se canceló
+        self.create_subscription(PoseStamped, "/goal_pose", self.on_goal, 10)
+        self.create_subscription(PointStamped, "/nav/goal_point", self.on_goal, 10)
         self.create_subscription(Path, "/nav/plan", self.on_plan, latched)
         self.create_subscription(Odometry, "/nav/odom", self.on_odom, 20)
         self.create_subscription(LaserScan, p("scan_topic", "/sensors/scan").value, self.on_scan, qos_profile_sensor_data)
@@ -105,7 +116,16 @@ class FollowerNode(Node):
         self.create_timer(0.5, lambda: self.state_pub.publish(String(data=self.status)))
 
     # ---------- entradas ----------
+    def on_goal(self, _m):
+        self.pending = True
+
     def on_plan(self, m):
+        # El planificador tarda ~1.5 s y no se entera de /nav/cancelar: sin esto, una ruta que llega después del alto
+        # (o la última guardada, al reiniciar este nodo) hacía arrancar al carro.
+        if not self.pending and self.path is None:
+            self.get_logger().warn("Ruta ignorada: no hay meta vigente (se canceló o es vieja)")
+            return
+        self.pending = False
         if not m.poses:
             if self.path is not None:
                 self.finish("sin_ruta")
@@ -127,6 +147,14 @@ class FollowerNode(Node):
         else:
             self.trial["replans"] += 1
         self.status = "siguiendo ruta (%d puntos)" % len(pts)
+        self.check_rivals()
+
+    def check_rivals(self):
+        """'mando' publica ceros todo el tiempo aunque no se toque: con él abierto el carro avanza a tirones."""
+        otros = {i.node_name for i in self.get_publishers_info_by_topic("/actuators/speed_normalized")}
+        otros -= {self.get_name(), "vigilante_nav", "freno_nav", "_CREATE_PUBLISHER_INFO_ENTRY_"}
+        if otros:
+            self.get_logger().error("¡OTRO NODO manda velocidad (%s)! Ciérralo (¿mando, nav?)" % ", ".join(sorted(otros)))
 
     def on_odom(self, m):
         self.pose = (m.pose.pose.position.x, m.pose.pose.position.y, yaw_from_quat(m.pose.pose.orientation))
@@ -137,7 +165,8 @@ class FollowerNode(Node):
             self.trial["prev"] = self.pose
 
     def on_scan(self, m):
-        r = np.asarray(m.ranges)
+        self.scan_t = time.monotonic()
+        r = sin_carro(m.ranges, m.angle_min, m.angle_increment, self.laser[2])
         a = m.angle_min + m.angle_increment * np.arange(r.size)
         ok = np.isfinite(r) & (r > max(m.range_min, 0.05)) & (r < 2.0)
         lx, ly, lth = self.laser
@@ -146,11 +175,13 @@ class FollowerNode(Node):
         self.scan_pts = np.stack([x, y], axis=1)
 
     def on_person(self, m):
-        self.person = bool(m.data)
+        self.person, self.person_t = bool(m.data), time.monotonic()
 
     def on_cancel(self, req, res):
+        waiting, self.pending = self.pending, False
         if self.path is None:
-            res.success, res.message = False, "no hay ruta activa"
+            res.success = waiting
+            res.message = "meta cancelada antes de arrancar" if waiting else "no hay ruta activa"
         else:
             self.finish("cancelada")
             res.success, res.message = True, "ruta cancelada"
@@ -161,6 +192,8 @@ class FollowerNode(Node):
         st = self.get_clock().now().to_msg()
         s = NormalizedSpeedCommand()
         s.header.stamp = st
+        if speed < 0.0:
+            speed -= self.reverse_offset
         s.value = float(self.speed_sign * speed)
         d = NormalizedSteeringCommand()
         d.header.stamp = st
@@ -250,6 +283,10 @@ class FollowerNode(Node):
             self.send(0.0, 0.0)
             self.status = "SIN POSE (/nav/odom): detenido"
             return
+        if time.monotonic() - self.scan_t > self.scan_timeout:
+            self.send(0.0, 0.0)
+            self.status = "SIN LIDAR (/sensors/scan): detenido"
+            return
         x, y, th = self.pose
         pts = self.path
         d_goal = math.hypot(pts[-1][0] - x, pts[-1][1] - y)
@@ -311,7 +348,7 @@ class FollowerNode(Node):
         stop_reason = None
         if self.blocked(forward=True):
             stop_reason = "obstáculo adelante"
-        elif self.stop_on_person and self.person:
+        elif self.stop_on_person and self.person and time.monotonic() - self.person_t < self.person_timeout:
             stop_reason = "persona detectada (YOLO)"
         if stop_reason:
             self.send(0.0, steer)

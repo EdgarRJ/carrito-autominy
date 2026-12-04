@@ -5,6 +5,8 @@
 > Si usas Claude Code en la HP, empieza con: *"lee CONTINUAR.md y sigue con los pendientes"*.
 > Repo: `github.com/EdgarRJ/carrito-autominy` (privado).
 
+> **Carro real (2-dic, 11:40): el código ya está en el carro, compilado y probado sin moverlo. Sigue `CARRO_REAL.md`.**
+>
 > **Actualización del 2 de diciembre de 2026: la práctica completa ya funciona en Gazebo**
 > (mapear, ubicarse, 20 de 20 metas, obstáculo sorpresa). **Lee `simulacion/LEEME.md`**: trae los resultados,
 > los pasos para el laboratorio y las fallas corregidas. Donde este documento diga que los nodos están

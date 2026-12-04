@@ -1,0 +1,155 @@
+"""Puntos con nombre y prueba de metas en el carro real.
+
+  ros2 run carrito_nav metas_carro guardar puerta        guarda donde está el carro con ese nombre
+  ros2 run carrito_nav metas_carro lista
+  ros2 run carrito_nav metas_carro ir puerta             o con coordenadas del mapa:  ir 2.0 1.5 90
+  ros2 run carrito_nav metas_carro probar a b c          va a cada una; pide el error medido con cinta y lo guarda
+  ros2 run carrito_nav metas_carro cancelar              detiene el carro
+
+Puntos: ~/carrito_nav/mapas/puntos_<mapa>.json   Resultados: ~/carrito_nav/resultados/metas_medidas.csv
+"""
+import argparse
+import csv
+import json
+import math
+import os
+import time
+
+import rclpy
+from geometry_msgs.msg import PoseStamped
+from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from std_msgs.msg import Bool, Int32, String
+from std_srvs.srv import Trigger
+
+from .geom import set_quat, yaw_from_quat
+
+
+class Metas(Node):
+    def __init__(self):
+        super().__init__("metas_carro")
+        self.pose, self.llego, self.info, self.estado, self.orb = None, None, "", "", -1
+        self.pub = self.create_publisher(PoseStamped, "/goal_pose", 10)
+        self.cancel = self.create_client(Trigger, "/nav/cancelar")
+        self.create_subscription(Odometry, "/nav/odom", self.on_odom, 10)
+        self.create_subscription(Bool, "/nav/goal_reached", lambda m: setattr(self, "llego", m.data), 10)
+        self.create_subscription(String, "/nav/plan_info", lambda m: setattr(self, "info", m.data), 10)
+        self.create_subscription(String, "/nav/estado", lambda m: setattr(self, "estado", m.data), 10)
+        self.create_subscription(Int32, "/orbslam3/state", lambda m: setattr(self, "orb", m.data), 10)
+
+    def on_odom(self, m):
+        p = m.pose.pose
+        self.pose = (p.position.x, p.position.y, yaw_from_quat(p.orientation))
+
+    def espera(self, cond, seg):
+        t0 = time.monotonic()
+        while not cond():
+            if time.monotonic() - t0 > seg:
+                return False
+            rclpy.spin_once(self, timeout_sec=0.05)
+        return True
+
+    def parar(self):
+        if not self.cancel.wait_for_service(timeout_sec=3.0):
+            print("!! No responde /nav/cancelar")
+            return
+        fut = self.cancel.call_async(Trigger.Request())
+        rclpy.spin_until_future_complete(self, fut, timeout_sec=3.0)
+        print(fut.result().message if fut.done() else "!! sin respuesta de /nav/cancelar")
+
+    def ir(self, meta, limite):
+        """Manda la meta y espera. Devuelve (resultado, segundos)."""
+        if not self.espera(lambda: self.pose is not None and self.pub.get_subscription_count() > 0, 10.0):
+            print("!! El carro no sabe dónde está, o no corre la navegación (modo navegar).")
+            return "sin navegacion", 0.0
+        m = PoseStamped()
+        m.header.frame_id = "orb_map"
+        m.header.stamp = self.get_clock().now().to_msg()
+        m.pose.position.x, m.pose.position.y = float(meta[0]), float(meta[1])
+        set_quat(m.pose.orientation, meta[2])
+        self.llego, self.info, t0, dicho = None, "", time.monotonic(), ""
+        self.pub.publish(m)
+        while time.monotonic() - t0 < limite:
+            rclpy.spin_once(self, timeout_sec=0.05)
+            if self.info and self.info != dicho:
+                dicho = self.info
+                print("   " + dicho)
+            if self.llego is not None:
+                return ("llego" if self.llego else "abandonada"), time.monotonic() - t0
+            if self.info.startswith("SIN RUTA") or self.info.startswith("sin mapa"):
+                return "sin ruta", time.monotonic() - t0
+        self.parar()
+        return "tiempo agotado", time.monotonic() - t0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("accion", choices=["guardar", "lista", "ir", "probar", "cancelar"])
+    ap.add_argument("resto", nargs="*")
+    ap.add_argument("--mapa", default="lab3")   # el mapa bueno del 4-dic
+    ap.add_argument("--limite", type=float, default=180.0, help="segundos máximos por meta")
+    a, extra = ap.parse_known_args()      # números negativos: argparse los deja en 'extra'
+    a.resto += extra
+    ruta = os.path.expanduser("~/carrito_nav/mapas/puntos_%s.json" % a.mapa)
+    puntos = json.load(open(ruta)) if os.path.exists(ruta) else {}
+    if a.accion == "lista":
+        for k, v in puntos.items():
+            print("%-15s x=%.2f y=%.2f %.0f°" % (k, v[0], v[1], math.degrees(v[2])))
+        return
+    rclpy.init()
+    n = Metas()
+    try:
+        if a.accion == "cancelar":
+            n.parar()
+        elif a.accion == "guardar":
+            if not n.espera(lambda: n.pose is not None, 10.0):
+                raise SystemExit("!! No llega /nav/odom: el carro todavía no sabe dónde está.")
+            puntos[a.resto[0]] = list(n.pose)
+            os.makedirs(os.path.dirname(ruta), exist_ok=True)
+            json.dump(puntos, open(ruta, "w"), indent=1)
+            print("Guardado %s: x=%.2f y=%.2f %.0f°" % (a.resto[0], n.pose[0], n.pose[1], math.degrees(n.pose[2])))
+        elif a.accion == "ir":
+            if a.resto and a.resto[0] in puntos:
+                meta = puntos[a.resto[0]]
+            else:
+                v = [float(x) for x in a.resto]
+                meta = (v[0], v[1], math.radians(v[2]) if len(v) > 2 else 0.0)
+            res, dur = n.ir(meta, a.limite)
+            print("%s en %.0f s  [%s]" % (res.upper(), dur, n.estado))
+        else:
+            falta = [k for k in a.resto if k not in puntos]
+            if falta:
+                raise SystemExit("!! No existen esos puntos: " + ", ".join(falta))
+            out = os.path.expanduser("~/carrito_nav/resultados/metas_medidas.csv")
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            for k in a.resto:
+                meta = puntos[k]
+                input("Enter para ir a '%s' (%.2f, %.2f)..." % (k, meta[0], meta[1]))
+                n.espera(lambda: False, 0.5)      # posición al día
+                ini = n.pose
+                res, dur = n.ir(meta, a.limite)
+                n.espera(lambda: False, 1.5)      # que termine de frenar
+                cree = math.hypot(n.pose[0] - meta[0], n.pose[1] - meta[1]) if n.pose else float("nan")
+                print("%s en %.0f s. El carro cree que quedó a %.0f cm." % (res.upper(), dur, 100 * cree))
+                t = input("   Error medido con cinta, en cm (Enter = no medido): ").strip().replace(",", ".")
+                f = {"fecha": time.strftime("%Y-%m-%d %H:%M:%S"), "punto": k, "x": round(meta[0], 3), "y": round(meta[1], 3),
+                     "resultado": res, "duracion_s": round(dur, 1), "error_creido_m": round(cree, 3),
+                     "error_medido_m": round(float(t) / 100, 3) if t else "",
+                     "inicio_x": round(ini[0], 3) if ini else "", "inicio_y": round(ini[1], 3) if ini else ""}
+                nuevo = not os.path.exists(out)
+                with open(out, "a", newline="") as h:
+                    w = csv.DictWriter(h, fieldnames=list(f))
+                    if nuevo:
+                        w.writeheader()
+                    w.writerow(f)
+            print("Resultados en " + out)
+    except KeyboardInterrupt:
+        print("\nInterrumpido: detengo el carro")
+        n.parar()
+    finally:
+        n.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()

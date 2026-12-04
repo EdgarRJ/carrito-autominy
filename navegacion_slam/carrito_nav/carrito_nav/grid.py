@@ -81,11 +81,12 @@ class GridMap:
         tflat[occ_idx] = True
         return int(occ_idx.size)
 
-    def occupancy(self):
+    def occupancy(self, y0=0, y1=None, x0=0, x1=None):
         """int8 estilo OccupancyGrid: -1 desconocido, 0..100 probabilidad de ocupado."""
-        p = 1.0 - 1.0 / (1.0 + np.exp(self.logodds))
+        v = (slice(y0, y1), slice(x0, x1))
+        p = 1.0 - 1.0 / (1.0 + np.exp(self.logodds[v]))
         occ = np.round(p * 100.0).astype(np.int8)
-        occ[~self.touched] = -1
+        occ[~self.touched[v]] = -1
         return occ
 
     def load_occupancy(self, occ, origin, resolution):
@@ -163,6 +164,8 @@ class GridMap:
             self.touched = np.zeros((n, n), dtype=bool)
             ox = int(round((origin[0] - self.origin[0]) / res))
             oy = int(round((origin[1] - self.origin[1]) / res))
+            # El redondeo podía dejar el mapa medio cuadro (2.5 cm) fuera de lugar: el origen se alinea a lo cargado
+            self.origin = np.array([origin[0] - ox * res, origin[1] - oy * res])
             hy, hx = lo.shape
             if ox < 0 or oy < 0 or ox + hx > n or oy + hy > n:
                 raise RuntimeError("el mapa cargado no cabe en size_m=%.1f m" % size_m)

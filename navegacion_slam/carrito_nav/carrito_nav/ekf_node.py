@@ -10,6 +10,7 @@ Salidas:   /nav/odom (Odometry)       pose filtrada de base_link en orb_map + co
            TF orb_map -> <tf_child> (por defecto 'map', la raíz del árbol del carro), para RViz
 """
 import math
+import time
 from collections import deque
 
 import numpy as np
@@ -25,6 +26,7 @@ from tf2_ros import Buffer, TransformBroadcaster, TransformException, TransformL
 
 from .ekf import EKF2D
 from .geom import compose, inverse, set_quat, wrap, yaw_from_quat
+from .lidar import sin_carro
 from .scanmatch import ScanMatcher, scan_points
 
 ORB_OK = (2, 5)
@@ -75,11 +77,13 @@ class EkfNode(Node):
 
         self.prev_odom = None
         self.gyro_int = 0.0
-        self.gyro_n = 0
         self.last_imu_t = None
+        self.last_imu_rx = None
+        self.imu_timeout = p("imu_timeout", 0.2).value
         self.orb_state = -1
         self.orb_state_time = None
         self.last_out = None
+        self.last_tf = 0.0
 
         self.pub = self.create_publisher(Odometry, "/nav/odom", 10)
         self.info_pub = self.create_publisher(Float64MultiArray, "/nav/ekf_info", 10)
@@ -102,21 +106,23 @@ class EkfNode(Node):
         t = Time.from_msg(m.header.stamp).nanoseconds * 1e-9
         if self.last_imu_t is not None and 0.0 < t - self.last_imu_t < 0.2:
             self.gyro_int += self.imu_sign * m.angular_velocity.z * (t - self.last_imu_t)
-            self.gyro_n += 1
         self.last_imu_t = t
+        self.last_imu_rx = time.monotonic()
 
     def on_odom(self, m):
         pose = (m.pose.pose.position.x, m.pose.pose.position.y, yaw_from_quat(m.pose.pose.orientation))
         if self.prev_odom is None:
             self.prev_odom = pose
-            self.gyro_int, self.gyro_n = 0.0, 0
+            self.gyro_int = 0.0
             return
         d = compose(inverse(self.prev_odom), pose)  # incremento en el marco del robot
         self.prev_odom = pose
-        dyaw = d[2]
-        if self.use_imu and self.gyro_n > 0:
-            dyaw = self.gyro_int
-        self.gyro_int, self.gyro_n = 0.0, 0
+        # Con la IMU viva, el giro sale SOLO del giroscopio, aunque entre dos odometrías no haya llegado ninguna
+        # lectura (la siguiente trae ese tramo). En el carro las dos van a 100 Hz sin sincronizar: rellenar el hueco
+        # con el giro de las ruedas lo contaba doble (4-16 % de más).
+        imu_ok = self.use_imu and self.last_imu_rx is not None and time.monotonic() - self.last_imu_rx < self.imu_timeout
+        dyaw = self.gyro_int if imu_ok else d[2]
+        self.gyro_int = 0.0
         if abs(d[0]) > 0.5 or abs(d[1]) > 0.5:  # salto de la odometría (reinicio del nodo del carro)
             return
         self.ekf.predict(d[0], dyaw, d[1])
@@ -157,7 +163,9 @@ class EkfNode(Node):
 
     def on_scan(self, m):
         t = Time.from_msg(m.header.stamp).nanoseconds * 1e-9
-        pts = scan_points(m.ranges, m.angle_min, m.angle_increment, m.range_min, m.range_max, self.laser_pose(m.header.frame_id))
+        sensor = self.laser_pose(m.header.frame_id)
+        ranges = sin_carro(m.ranges, m.angle_min, m.angle_increment, sensor[2])
+        pts = scan_points(ranges, m.angle_min, m.angle_increment, m.range_min, m.range_max, sensor)
         self.scan_pts = (t, pts[::max(1, len(pts) // 360)])
         if self.matcher is None or not self.ekf.initialized:
             return
@@ -249,7 +257,9 @@ class EkfNode(Node):
         o.pose.covariance = cov.reshape(-1).tolist()
         self.pub.publish(o)
         self.last_out = (x, y, th)
-        if self.tf_pub is not None:
+        # la TF (solo para RViz) a 20 Hz: la odometría del carro llega a 100 Hz
+        if self.tf_pub is not None and time.monotonic() - self.last_tf > 0.045:
+            self.last_tf = time.monotonic()
             self.publish_tf_root(stamp, (x, y, th))
 
     def publish_tf_root(self, stamp, pose):

@@ -1,0 +1,19 @@
+MAPA lab3: 82.4 m² libres, 9.3 m² ocupados
+TRAYECTORIAS (cuánto se separan del filtro, en metros)
+  corrida_20261204_121929: 20.7 m en 143 s | ruedas: media 3.365 máx 6.529 | ORB-SLAM3: media 0.020 máx 0.098
+     ORB-SLAM3 ubicado 100.0 % del tiempo; LiDAR contra mapa 0.85 (mín 0.67)
+  corrida_20261204_123947: 29.6 m en 1641 s | ruedas: media 7.515 máx 13.878 | ORB-SLAM3: media 0.073 máx 5.618
+     ORB-SLAM3 ubicado 99.3 % del tiempo; LiDAR contra mapa 0.81 (mín 0.06)
+  corrida_20261204_131506: 17.7 m en 308 s | ruedas: media 3.450 máx 5.157 | ORB-SLAM3: media 0.286 máx 2.900
+     ORB-SLAM3 ubicado 53.2 % del tiempo; LiDAR contra mapa 0.63 (mín 0.07)
+
+PLANES: 16 (11 re-planes)
+  tiempo de cálculo            media 1.142  mediana 1.521  desv 0.656  máx 1.532 s
+  largo                        media 4.458  mediana 4.384  desv 2.842  máx 12.241 m
+  curvatura máxima             media 2.428  mediana 2.533  desv 1.351  máx 6.069 1/m
+
+SEGUIDOR: 4 metas, 4 ok, 49 paros, 9 retrocesos, 11 re-planes
+  error que cree el carro      media 0.075  mediana 0.063  desv 0.047  máx 0.149 m
+  tiempo por meta              media 55.018  mediana 53.604  desv 23.185  máx 85.827 s
+  largo del plan               media 5.440  mediana 6.045  desv 1.534  máx 6.717 m
+  recorrido real               media 8.663  mediana 8.219  desv 4.294  máx 14.865 m

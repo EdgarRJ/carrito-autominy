@@ -9,6 +9,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from carrito_nav.ekf import EKF2D  # noqa: E402
 from carrito_nav.grid import GridMap, inflate  # noqa: E402
+from carrito_nav.lidar import sin_carro  # noqa: E402
 from carrito_nav.rrt_star import RRTStar, max_curvature, path_length  # noqa: E402
 from carrito_nav.scanmatch import ScanMatcher, scan_points  # noqa: E402
 
@@ -22,6 +23,25 @@ def mundo_lab(res=0.05):
     for cx, cy in [(2.5, 3.0), (7.5, 2.0), (7.5, 4.2)]:               # columnas
         occ[int((cy - 0.25) / res): int((cy + 0.25) / res), int((cx - 0.25) / res): int((cx + 0.25) / res)] = True
     return occ, (0.0, 0.0), res
+
+
+def test_lidar_no_ve_al_propio_carro():
+    # LiDAR girado 180°: el índice 0 (ángulo -pi) es el frente. Valores medidos en el carro el 2-dic-2026
+    inc = 2 * math.pi / 720
+    r = np.full(720, 3.0)
+    atras, derecha = 720 // 2 - 32, 720 - int(math.radians(83) / inc)
+    r[atras], r[derecha], r[0], r[180] = 0.23, 0.18, 0.15, 0.60     # poste, costado, un pie al frente, pared al lado
+    q = sin_carro(r, -math.pi, inc, math.pi)
+    assert np.isinf(q[atras]) and np.isinf(q[derecha])
+    assert q[0] == 0.15 and q[180] == 0.60 and np.isfinite(q).sum() == 718
+
+
+def test_mapa_recortado_igual_al_completo():
+    g = GridMap(0.05, 20.0)
+    g.integrate_scan((1.0, 2.0, 0.3), (0.14, 0.0, math.pi), np.full(360, 2.5), -math.pi, 2 * math.pi / 360, 0.15, 12.0)
+    y0, y1, x0, x1 = g.bounds(margin=20)
+    assert np.array_equal(g.occupancy(y0, y1, x0, x1), g.occupancy()[y0:y1, x0:x1])
+    assert (g.occupancy() >= 0).sum() == (g.occupancy(y0, y1, x0, x1) >= 0).sum()
 
 
 def test_rrt_star_esquiva_pared():

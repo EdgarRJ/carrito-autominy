@@ -37,8 +37,10 @@ REALSENSE='if ! pgrep -f realsense2_camera_node >/dev/null; then
     { setsid nohup python3 ~/mapa3d_rs_compress.py --rate 10 > /tmp/rs_compress.log 2>&1 < /dev/null & echo "compresor lanzado"; }
 else echo "RealSense ya estaba corriendo"; fi'
 
-DETENER='if pgrep -f orbslam3.launch.py >/dev/null; then
-  pkill -INT -f orbslam3.launch.py; echo -n "Deteniendo ORB-SLAM3 (guardando)"
+# La señal va directo al nodo: lo que se lanza con & por ssh nace ignorando Ctrl+C, y 'ros2 launch' no la pasaba
+# (el 2-dic el mapa no se guardaba por eso).
+DETENER='if pgrep -f orbslam3_ros2/lib/orbslam3_ros2/rgbd_node >/dev/null; then
+  pkill -INT -f orbslam3_ros2/lib/orbslam3_ros2/rgbd_node; echo -n "Deteniendo ORB-SLAM3 (guardando)"
   for i in $(seq 1 120); do pgrep -f orbslam3_ros2/lib/orbslam3_ros2/rgbd_node >/dev/null || break; sleep 1; echo -n .; done; echo
   pgrep -f orbslam3_ros2/lib/orbslam3_ros2/rgbd_node >/dev/null && echo "!! sigue corriendo" || echo "ORB-SLAM3 detenido"
 else echo "ORB-SLAM3 no estaba corriendo"; fi'
@@ -53,7 +55,7 @@ $REALSENSE
 $DETENER
 cd ~/orbslam3/datos
 [ -f "\$NOMBRE.osa" ] && mv "\$NOMBRE.osa" "\${NOMBRE}_\$(date +%Y%m%d_%H%M%S).osa" && echo "atlas anterior respaldado"
-setsid nohup ros2 launch orbslam3_ros2 orbslam3.launch.py atlas_save:="\$NOMBRE" > ~/orbslam3/datos/orbslam3.log 2>&1 < /dev/null &
+setsid nohup env --default-signal=INT ros2 launch orbslam3_ros2 orbslam3.launch.py atlas_save:="\$NOMBRE" > ~/orbslam3/datos/orbslam3.log 2>&1 < /dev/null &
 echo "ORB-SLAM3 MAPEANDO -> ~/orbslam3/datos/\$NOMBRE.osa al detener"
 EOF
   ;;
@@ -63,7 +65,7 @@ $ENV
 [ -f ~/orbslam3/datos/\$NOMBRE.osa ] || { echo "No existe ~/orbslam3/datos/\$NOMBRE.osa en el carro"; ls ~/orbslam3/datos/*.osa 2>/dev/null; exit 1; }
 $REALSENSE
 $DETENER
-setsid nohup ros2 launch orbslam3_ros2 orbslam3.launch.py atlas_load:="\$NOMBRE" localizar:=true \
+setsid nohup env --default-signal=INT ros2 launch orbslam3_ros2 orbslam3.launch.py atlas_load:="\$NOMBRE" localizar:=true \
   > ~/orbslam3/datos/orbslam3.log 2>&1 < /dev/null &
 echo "ORB-SLAM3 LOCALIZANDO en \$NOMBRE.osa (mueve un poco el carro hasta que /orbslam3/state sea 2)"
 EOF

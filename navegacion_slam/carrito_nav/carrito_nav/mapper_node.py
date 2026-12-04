@@ -21,6 +21,7 @@ from tf2_ros import Buffer, TransformException, TransformListener
 
 from .geom import yaw_from_quat
 from .grid import GridMap
+from .lidar import sin_carro
 
 
 class MapperNode(Node):
@@ -108,7 +109,9 @@ class MapperNode(Node):
                 and abs(math.remainder(self.pose[2] - q[0][2], math.tau)) < 0.02:
             return
         self.last_used = (self.pose, now)
-        self.grid.integrate_scan(self.pose, self.laser_pose(m.header.frame_id), m.ranges, m.angle_min,
+        sensor = self.laser_pose(m.header.frame_id)
+        ranges = sin_carro(m.ranges, m.angle_min, m.angle_increment, sensor[2])
+        self.grid.integrate_scan(self.pose, sensor, ranges, m.angle_min,
                                  m.angle_increment, m.range_min, m.range_max, self.max_range)
         self.n_scans += 1
 
@@ -120,11 +123,14 @@ class MapperNode(Node):
         g.header.stamp = self.get_clock().now().to_msg()
         g.header.frame_id = self.map_frame
         g.info.resolution = float(self.grid.res)
+        # solo la parte conocida (más 1 m): la rejilla completa de 40 x 40 m son 640 kB por mensaje
         ny, nx = self.grid.shape
-        g.info.width, g.info.height = nx, ny
-        g.info.origin.position.x, g.info.origin.position.y = float(self.grid.origin[0]), float(self.grid.origin[1])
+        y0, y1, x0, x1 = self.grid.bounds(margin=20) or (ny // 2 - 20, ny // 2 + 20, nx // 2 - 20, nx // 2 + 20)
+        g.info.width, g.info.height = int(x1 - x0), int(y1 - y0)
+        g.info.origin.position.x = float(self.grid.origin[0] + x0 * self.grid.res)
+        g.info.origin.position.y = float(self.grid.origin[1] + y0 * self.grid.res)
         g.info.origin.orientation.w = 1.0
-        g.data = array.array("b", self.grid.occupancy().reshape(-1).tobytes())
+        g.data = array.array("b", self.grid.occupancy(y0, y1, x0, x1).reshape(-1).tobytes())
         return g
 
     def on_save(self, req, res):

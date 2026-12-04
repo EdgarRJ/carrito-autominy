@@ -1,0 +1,28 @@
+<svg viewBox="0 0 480 340" role="img" aria-label="Ventana de RViz: botón 2D Goal Pose, clic en el destino y arrastrar la flecha; la ruta sale en verde" xmlns="http://www.w3.org/2000/svg"><rect x="8" y="10" width="464" height="320" rx="8" style="fill:var(--panel);stroke:var(--ink);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round"/>
+<line x1="8" y1="42" x2="472" y2="42" fill="none" style="fill:none;stroke:var(--line);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<circle cx="26" cy="26" r="5" style="fill:var(--d)"/>
+<circle cx="42" cy="26" r="5" style="fill:var(--tape)"/>
+<circle cx="58" cy="26" r="5" style="fill:var(--ok)"/>
+<text x="240" y="32" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--muted)">RViz</text>
+<rect x="20" y="50" width="84" height="28" rx="5" style="fill:var(--bg);stroke:var(--line);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<text x="62" y="69" text-anchor="middle" font-size="14" font-weight="400" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--muted)">Move</text>
+<rect x="114" y="48" width="132" height="32" rx="6" style="fill:var(--a);stroke:var(--ink);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round"/>
+<text x="180" y="69" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--panel)">2D Goal Pose</text>
+<circle cx="268" cy="64" r="12" style="fill:var(--tape)"/>
+<text x="268" y="69" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">1</text>
+<rect x="20" y="90" width="440" height="228" rx="0" style="fill:var(--floor);stroke:var(--line);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<path d="M44 108 H440 V300 H44 Z" fill="none" style="fill:none;stroke:var(--ink);stroke-width:5;stroke-linejoin:round;stroke-linecap:round"/>
+<path d="M112 252 C180 252 190 226 232 222 C300 214 330 190 352 158" fill="none" style="fill:none;stroke:var(--b);stroke-width:4.5;stroke-linejoin:round;stroke-linecap:round"/>
+<g transform="translate(98 252) rotate(0) scale(0.9)"><rect x="-4" y="-12.7" width="8" height="4.4" rx="1" style="fill:var(--ink)"/><rect x="-4" y="8.3" width="8" height="4.4" rx="1" style="fill:var(--ink)"/><rect x="21.5" y="-12.7" width="8" height="4.4" rx="1" style="fill:var(--ink)"/><rect x="21.5" y="8.3" width="8" height="4.4" rx="1" style="fill:var(--ink)"/><rect x="-8" y="-11" width="41" height="22" rx="3" style="fill:var(--car);stroke:var(--ink);stroke-width:1.777777777777778;stroke-linejoin:round;stroke-linecap:round"/><polygon points="27,-6 33,0 27,6" style="fill:var(--panel)"/><circle cx="14" cy="0" r="4.5" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.5555555555555556;stroke-linejoin:round;stroke-linecap:round"/></g>
+<circle cx="352" cy="158" r="9" style="fill:var(--tape);stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+<line x1="352" y1="158" x2="352" y2="131.2" fill="none" style="fill:none;stroke:var(--a);stroke-width:5;stroke-linejoin:round;stroke-linecap:round"/><polygon points="352,120 357.9,132.7 346.1,132.7" style="fill:var(--a)"/>
+<circle cx="322" cy="166" r="12" style="fill:var(--tape)"/>
+<text x="322" y="171" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">2</text>
+<circle cx="380" cy="128" r="12" style="fill:var(--tape)"/>
+<text x="380" y="133" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">3</text>
+<text x="62" y="140" text-anchor="start" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">1 Botón</text>
+<text x="62" y="162" text-anchor="start" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">2 Clic en el destino</text>
+<text x="62" y="184" text-anchor="start" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">3 Arrastra hacia</text>
+<text x="80" y="203" text-anchor="start" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">donde mirará</text>
+<text x="228" y="262" text-anchor="start" font-size="14" font-weight="400" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--muted)">ruta verde</text>
+<path d="M264 108 V176" fill="none" style="fill:none;stroke:var(--ink);stroke-width:5;stroke-linejoin:round;stroke-linecap:round"/><path d="M320 300 V236" fill="none" style="fill:none;stroke:var(--ink);stroke-width:5;stroke-linejoin:round;stroke-linecap:round"/></svg>

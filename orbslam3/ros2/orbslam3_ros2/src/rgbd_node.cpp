@@ -4,6 +4,8 @@
 // Salidas:   ~/odom   nav_msgs/Odometry  pose de base_link en el frame orb_map (para el EKF)
 //            ~/path   nav_msgs/Path      trayectoria (decimada, para RViz)
 //            ~/state  std_msgs/Int32     estado de seguimiento de ORB-SLAM3 (2 = OK)
+//            ~/imagen/compressed  sensor_msgs/CompressedImage  lo que ve ORB-SLAM3: la foto con los puntos que
+//                     sigue (verde) y su estado. Solo se arma si alguien la ve (./carro.sh slam), a debug_image_hz.
 // Servicios: ~/localization_mode (SetBool)  true = solo localizar (no agrega keyframes)
 //            ~/reset (Trigger)              reinicia el mapa activo
 //
@@ -21,6 +23,8 @@
 #include <unistd.h>
 
 #include <Eigen/Geometry>
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
 #if __has_include(<cv_bridge/cv_bridge.hpp>)
 #include <cv_bridge/cv_bridge.hpp>
 #else
@@ -34,6 +38,7 @@
 #include <nav_msgs/msg/path.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/camera_info.hpp>
+#include <sensor_msgs/msg/compressed_image.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <std_msgs/msg/int32.hpp>
 #include <std_srvs/srv/set_bool.hpp>
@@ -86,6 +91,10 @@ public:
     // Diferencia máxima entre la foto y la profundidad. Si se pierde un cuadro, ApproximateTime juntaba la foto
     // con la profundidad del cuadro vecino (66 ms): girando a 0.4 rad/s son ~16 pixeles de desfase.
     sync_max_ms_ = declare_parameter("sync_max_ms", 25.0);
+    // En el carro, una suscripción "best effort" a imágenes crudas se quedaba muda a ratos (ver LEEME_CARRITO.md §5)
+    image_reliable_ = declare_parameter("image_reliable", false);
+    // Imagen con los puntos de ORB-SLAM3 para verla en la laptop (JPEG, ~40 kB). 0 = nunca.
+    debug_image_hz_ = declare_parameter("debug_image_hz", 5.0);
 
     std::filesystem::create_directories(data_dir_);
 
@@ -93,6 +102,7 @@ public:
     odom_pub_ = create_publisher<nav_msgs::msg::Odometry>("~/odom", 10);
     path_pub_ = create_publisher<nav_msgs::msg::Path>("~/path", latched);
     state_pub_ = create_publisher<std_msgs::msg::Int32>("~/state", 10);
+    img_pub_ = create_publisher<sensor_msgs::msg::CompressedImage>("~/imagen/compressed", rclcpp::SensorDataQoS());
     tf_buffer_ = std::make_shared<tf2_ros::Buffer>(get_clock());
     tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
     if (publish_tf_) tf_pub_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
@@ -197,6 +207,7 @@ private:
 
     auto qos = rmw_qos_profile_sensor_data;
     qos.depth = 5;
+    if (image_reliable_) qos.reliability = RMW_QOS_POLICY_RELIABILITY_RELIABLE;
     color_sub_.subscribe(this, color_topic_, qos);
     depth_sub_.subscribe(this, depth_topic_, qos);
     sync_ = std::make_shared<message_filters::Synchronizer<SyncPolicy>>(SyncPolicy(10), color_sub_, depth_sub_);
@@ -263,6 +274,7 @@ private:
       last_state_ = state;
     }
     RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 10000, "TrackRGBD %.1f ms, estado %s", ms, state_name(state));
+    publish_debug_image(color, c->image, state, ms);
     if (state != 2 && state != 5) return;  // solo OK / OK_KLT
 
     // Pose del frame óptico en el mundo ORB y re-expresión para base_link en orb_map
@@ -308,6 +320,40 @@ private:
     }
   }
 
+  // Lo que ve ORB-SLAM3, como la ventana de su visor: cuadros verdes en los puntos del mapa que sigue en esta imagen.
+  void publish_debug_image(const Image::ConstSharedPtr &color, const cv::Mat &rgb, int state, double ms)
+  {
+    if (debug_image_hz_ <= 0.0 || img_pub_->get_subscription_count() == 0) return;
+    const auto now_s = std::chrono::steady_clock::now();
+    if (now_s - last_img_ < std::chrono::duration<double>(1.0 / debug_image_hz_)) return;
+    last_img_ = now_s;
+
+    cv::Mat img;
+    cv::cvtColor(rgb, img, cv::COLOR_RGB2BGR);
+    const std::vector<cv::KeyPoint> kps = slam_->GetTrackedKeyPointsUn();
+    const std::vector<ORB_SLAM3::MapPoint *> mps = slam_->GetTrackedMapPoints();
+    const bool ok = state == 2 || state == 5;
+    int n = 0;
+    for (size_t i = 0; ok && i < kps.size() && i < mps.size(); ++i) {
+      if (!mps[i]) continue;
+      const cv::Point q(cvRound(kps[i].pt.x), cvRound(kps[i].pt.y));
+      cv::rectangle(img, q - cv::Point(4, 4), q + cv::Point(4, 4), cv::Scalar(0, 255, 0), 1);
+      cv::circle(img, q, 2, cv::Scalar(0, 255, 0), -1);
+      ++n;
+    }
+    const std::string txt = std::string(state_name(state)) + (localization_only_ ? "  LOCALIZANDO" : "  MAPEANDO") +
+                            "  puntos: " + std::to_string(n) + "  " + std::to_string(static_cast<int>(ms)) + " ms";
+    cv::rectangle(img, cv::Point(0, 0), cv::Point(img.cols, 26), cv::Scalar(0, 0, 0), -1);
+    cv::putText(img, txt, cv::Point(6, 19), cv::FONT_HERSHEY_SIMPLEX, 0.6,
+                ok ? cv::Scalar(0, 255, 0) : cv::Scalar(0, 0, 255), 1, cv::LINE_AA);
+
+    sensor_msgs::msg::CompressedImage m;
+    m.header = color->header;
+    m.format = "bgr8; jpeg compressed bgr8";
+    cv::imencode(".jpg", img, m.data, {cv::IMWRITE_JPEG_QUALITY, 70});
+    img_pub_->publish(m);
+  }
+
   static const char *state_name(int s)
   {
     switch (s) {
@@ -326,9 +372,9 @@ private:
   std::string voc_, color_topic_, depth_topic_, info_topic_, map_frame_, base_frame_, camera_frame_, data_dir_,
     atlas_load_, atlas_save_;
   std::vector<double> fallback_bc_;
-  double tf_wait_s_, sync_max_ms_, scale_factor_, baseline_, th_depth_, depth_factor_;
+  double tf_wait_s_, sync_max_ms_, scale_factor_, baseline_, th_depth_, depth_factor_, debug_image_hz_;
   int64_t n_features_, n_levels_, ini_fast_, min_fast_, fps_;
-  bool localization_only_, loop_closing_, publish_tf_, use_viewer_;
+  bool localization_only_, loop_closing_, publish_tf_, use_viewer_, image_reliable_;
 
   // estado
   std::unique_ptr<ORB_SLAM3::System> slam_;
@@ -339,11 +385,13 @@ private:
   int last_state_ = -99;
   nav_msgs::msg::Path path_;
   std::ofstream base_traj_;
+  std::chrono::steady_clock::time_point last_img_{};
 
   // ROS
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_pub_;
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr path_pub_;
   rclcpp::Publisher<std_msgs::msg::Int32>::SharedPtr state_pub_;
+  rclcpp::Publisher<sensor_msgs::msg::CompressedImage>::SharedPtr img_pub_;
   rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr info_sub_;
   rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr srv_loc_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr srv_reset_;

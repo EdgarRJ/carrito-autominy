@@ -9,6 +9,7 @@ Uso:
 
 Muestra una ventana con las detecciones ('q' para salir) y publica
 la imagen anotada en /yolo/image/compressed (verla con: camara).
+También publica /yolo/persona (Bool): hay una persona CERCA y al frente. Con eso el seguidor detiene el carro.
 """
 import argparse
 import os
@@ -48,6 +49,15 @@ class Detector:
         return out, res
 
 
+def persona_cerca(res, alto, ancho, min_alto):
+    """Persona (clase 0) cuya caja ocupa al menos min_alto de la imagen y pasa por la franja central."""
+    for b in res.boxes:
+        x1, y1, x2, y2 = b.xyxy[0].tolist()
+        if int(b.cls[0]) == 0 and (y2 - y1) >= min_alto * alto and x2 > 0.2 * ancho and x1 < 0.8 * ancho:
+            return True
+    return False
+
+
 def mostrar(img):
     cv2.imshow("YOLO carrito", img)
     return (cv2.waitKey(1) & 0xFF) == ord("q")
@@ -74,12 +84,14 @@ def modo_ros(args):
     from rclpy.node import Node
     from rclpy.qos import qos_profile_sensor_data
     from sensor_msgs.msg import CompressedImage, Image
+    from std_msgs.msg import Bool
 
     class YoloNode(Node):
         def __init__(self):
             super().__init__("yolo_camara")
             self.det = Detector(args)
             self.pub = self.create_publisher(CompressedImage, "/yolo/image/compressed", 1)
+            self.pub_persona = self.create_publisher(Bool, "/yolo/persona", 10)
             self.ultimo = None      # se procesa sólo el frame más reciente
             self.salir = False
             self.sub = None
@@ -122,7 +134,11 @@ def modo_ros(args):
             frame = decodificar(msg)
             if frame is None:
                 return
-            out, _ = self.det(frame)
+            out, res = self.det(frame)
+            cerca = persona_cerca(res, frame.shape[0], frame.shape[1], args.persona_alto)
+            self.pub_persona.publish(Bool(data=cerca))
+            if cerca:
+                cv2.putText(out, "PERSONA CERCA: ALTO", (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 255), 2)
             ok, buf = cv2.imencode(".jpg", out, [cv2.IMWRITE_JPEG_QUALITY, 80])
             if ok:
                 m = CompressedImage(header=msg.header, format="jpeg", data=buf.tobytes())
@@ -169,6 +185,7 @@ if __name__ == "__main__":
     p.add_argument("--model", default="yolo11n.pt")
     p.add_argument("--conf", type=float, default=0.35)
     p.add_argument("--imgsz", type=int, default=640)
+    p.add_argument("--persona-alto", type=float, default=0.6, help="fracción de la imagen que debe ocupar la persona para detener")
     p.add_argument("--no-gui", action="store_true", help="sin ventana (p.ej. por ssh)")
     a = p.parse_args()
     os.environ.setdefault("YOLO_OFFLINE", "1")

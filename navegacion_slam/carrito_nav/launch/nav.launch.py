@@ -14,7 +14,8 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 ARGS = {"modo": "mapear", "mapa": "lab", "use_sim_time": "false", "rviz": "false",
-        "resultados": "~/carrito_nav/resultados", "actualizar": "true"}
+        "resultados": "~/carrito_nav/resultados", "actualizar": "true",
+        "calibracion": "~/carrito_nav/calibracion.yaml"}   # si existe, manda sobre nav.yaml (solo en el carro)
 
 
 def montar(ctx):
@@ -24,6 +25,9 @@ def montar(ctx):
         raise RuntimeError("modo debe ser mapear o navegar")
     sim = {"use_sim_time": g["use_sim_time"] == "true"}
     base = [os.path.join(share, "config", "nav.yaml"), sim]
+    cal = os.path.expanduser(g["calibracion"])
+    if not sim["use_sim_time"] and os.path.exists(cal):
+        base.insert(1, cal)
     res = {"results_dir": g["resultados"]}
     nav = g["modo"] == "navegar"
 
@@ -34,6 +38,8 @@ def montar(ctx):
     if nav:
         mapa["map_load"] = g["mapa"]
     nodos = [nodo("ekf_node", "ekf_nav", {"lidar_map_topic": "/nav/map_ref" if nav else "/nav/map"}), nodo("mapper_node", "mapper_nav", mapa)]
+    if not sim["use_sim_time"]:     # carro real: hombre muerto a bordo y registro para las métricas
+        nodos += [nodo("vigilante_node", "vigilante_nav", {}), nodo("registro_node", "registro_nav", res)]
     if nav:
         nodos += [nodo("planner_node", "planner_nav", res), nodo("follower_node", "follower_nav", res)]
     if g["rviz"] == "true":

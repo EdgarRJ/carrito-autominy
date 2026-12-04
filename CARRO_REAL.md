@@ -1,0 +1,131 @@
+# Del Gazebo al carro real: pasos del laboratorio
+
+Estado al 4 de diciembre de 2026. **El carro ya navegó solo: 4 de 4 metas.** El mapa bueno es **`lab3`**.
+Todo se hace desde la laptop, con `./carro.sh`. Entrega: **12 de diciembre, 7 am** (reporte y video) y demo.
+
+## Lunes 7-dic: qué sigue
+
+1. `nmcli con up carrito`, `ros2 daemon stop` y **`./carro.sh subir`** (7 líneas OK). Trae dos cosas que el carro
+   todavía no tiene: la vista de ORB-SLAM3 (`./carro.sh slam`) y el arreglo del mapa movido medio cuadro.
+   Si `subir` da un error de compilación, no sigas: ORB-SLAM3 no arranca hasta arreglarlo.
+2. Carro en la marca de `lab3`: `./carro.sh navegar lab3` y `estado` hasta `ORB OK` y LiDAR ≥ 0.7.
+3. **Lo que falta para el reporte: 10 puntos con cinta y 20 metas medidas** (Sesión 2, pasos 4 y 5).
+   La cinta va **bajo el centro del eje trasero** (ese es el punto que el carro llama su posición).
+   Probar primero `./carro.sh metas ir 1.0 0 0`: el 4-dic "no lo reconoció" y no quedó el mensaje. Si falla, copiar el error.
+4. Tomas del video (`reporte/GUION_VIDEO_Y_DEMO.md`): metas sin cortes con pantalla y carro en cuadro.
+   En pantalla: RViz (mapa, LiDAR, ruta RRT*) y `./carro.sh slam` (puntos que sigue ORB-SLAM3).
+   Grabar pantalla en Ubuntu: Ctrl+Alt+Mayús+R (inicia y detiene).
+5. Al final: `terminar`, `traer`, `restaurar` y
+   `python3 evaluar_carro.py --mapa lab3 --corridas 121929 123947 131506 <corridas del lunes>`.
+
+## Resultados del 4-dic (copia en `reporte/datos/carro_4dic.tar.gz`)
+
+| Qué | Resultado |
+|---|---|
+| Calibración | Reversa: `reverse_offset` 0.12. Giro de 90° medido: 90° |
+| Mapa `lab` | **Partido, no usar.** ORB-SLAM3 se perdió en una vuelta en U y guardó 2 mapas; al cargarlo abre el que no coincide con el LiDAR |
+| Mapa `lab2` | Casi vacío (se cortó al empezar) |
+| Mapa `lab3` | Bueno: 82 m² libres, paredes limpias. Mapeo: corrida `121929` (20.7 m, ORB-SLAM3 ubicado 100 %) |
+| Navegación con `lab3` | Corridas `123947` y `131506`. **4 de 4 metas** (2D Goal Pose). Error que cree el carro: 2.6 a 14.9 cm (media 7.5). Plan de 2.9 a 6.7 m, cálculo 1.5 s |
+| Odometría de ruedas sola | Se separa del filtro 3 a 7.5 m en promedio: por eso hace falta el SLAM |
+| Relocalización | 12:45: cargaron el carro de vuelta a la marca; ORB-SLAM3 se ubicó y el LiDAR lo confirmó |
+| Sin medir todavía | Error con cinta (no se corrió `metas probar`) |
+| Cámara en la laptop | `./carro.sh camara`: llega a ~7 cuadros/s por el WiFi |
+
+Lo que se cambió el 4-dic: `estado` y `terminar` avisan si ORB-SLAM3 partió el mapa; `navegar`, `metas` y
+`evaluar_carro.py` usan `lab3` si no se da nombre; `mapear` exige nombre (para no pisar `lab3`);
+`evaluar_carro.py --corridas` elige corridas de un solo mapa (cada mapa tiene su propio origen).
+
+## Ya probado en el carro (quieto, 2-dic)
+
+| Prueba | Resultado |
+|---|---|
+| Compilar en el NUC (Humble) y pruebas sin ROS | 7 de 7 |
+| Navegación completa dentro del NUC, con carro simulado | 8 de 8 metas |
+| ORB-SLAM3 con la cámara real | Funciona; 17 a 28 ms por imagen al arrancar (límite: 66) |
+| Guardar mapa, cerrar, cargar y ubicarse | Se ubicó a la primera, en (0.00, 0.00) |
+
+**Pendiente de vigilar:** en una sesión larga, a los ~3 minutos hubo imágenes de 32 a 126 ms.
+Si al manejar pasa de 66 seguido, baja `orb_features` a 1000 en `orbslam3/ros2/orbslam3_ros2/config/orbslam3.yaml` y repite `./carro.sh subir`.
+
+## Reglas de seguridad
+
+- **Cuatro terminales fijas:** A comandos, B `./carro.sh rviz`, C `mando max_speed:=0.12`, D `./carro.sh freno`.
+  B, C y D quedan ocupadas. En A, B y D primero: `cd ~/Documentos/proyectos/Robótica/carrito`.
+- Una persona junto al carro, lista para levantarlo. **Para detenerlo:** terminal D con `./carro.sh freno`; con ENTER se detiene. Ábrela después de `navegar`.
+  Si lo frenas justo cuando calcula la ruta (1.5 s), puede volver a arrancar: ENTER otra vez.
+- **Cierra `mando` antes de navegar.** Aunque no lo toques, manda ceros todo el tiempo y el carro avanza a tirones.
+- El carro se detiene solo si: hay algo a menos de 57 cm al frente, se pierde la posición, se pierde el LiDAR,
+  YOLO ve a una persona cerca, o dejan de llegarle comandos por medio segundo.
+
+## Sesión 1: calibrar y mapear (1 a 2 horas)
+
+1. Terminal A: `nmcli con up carrito`, `ros2 daemon stop` y **`./carro.sh subir`** (obligatorio; deben salir 7 líneas OK).
+2. **Calibra con las cuatro ruedas en el aire** y 1 m libre adelante y atrás. Responde lo que pregunta:
+   ```bash
+   ./carro.sh calibrar
+   ```
+   Guarda el resultado en el carro. **Sin este paso la reversa no se mueve.**
+3. Marca con cinta el lugar y la dirección donde empieza el carro: ahí es el origen del mapa.
+4. **Mapea.** Terminal A: `./carro.sh mapear lab`. Terminal B: `./carro.sh rviz`. Terminal C: `mando max_speed:=0.12`.
+   - Espera a que `./carro.sh estado` diga `ORB OK` antes de moverte.
+   - Despacio, curvas amplias. **Recorre cada pasillo en los dos sentidos** (la cámara solo ve al frente).
+   - Cierra vueltas: regresa a lugares por donde ya pasaste y termina en la marca.
+   - Si en RViz salen paredes dobles, repite el mapa con otro nombre (`lab2`).
+   - Con otro nombre: `navegar lab2`, y `--mapa lab2` al final de `metas` y de `evaluar_carro.py`.
+5. **Guarda:** cierra `mando` (C) y corre `./carro.sh terminar` (A). Tiene que decir `mapa guardado` y `ORB-SLAM3 detenido`.
+
+## Sesión 2: navegar y medir (2 horas)
+
+1. Pon el carro en la marca de inicio. Terminal A:
+   ```bash
+   ./carro.sh navegar lab3
+   ./carro.sh estado
+   ```
+   Repite `estado` hasta ver `ORB OK` y `LiDAR` de 0.7 o más. Después abre D: `./carro.sh freno` (debe decir `Navegación lista`).
+2. Primera meta: **a 1 m, en línea recta**, con alguien junto al carro. En RViz (B), botón **2D Goal Pose**.
+3. Después: una curva, una meta atrás del carro y una caja en el camino.
+4. **Guarda unos 10 puntos.** Con `mando` (C) lleva el carro a cada uno, pega cinta en el piso y guárdalo (A). Cierra `mando` al acabar.
+   ```bash
+   ./carro.sh metas guardar puerta
+   ./carro.sh metas lista
+   ```
+5. **Mide unas 20 metas** (da dos vueltas a los puntos). Al llegar te pide el error medido con cinta, en cm:
+   ```bash
+   ./carro.sh metas probar puerta mesa columna
+   ```
+6. Guarda y saca los números (terminal A, todavía en el WiFi `carrito`). Escribe `reporte/figuras/real_*.png` y `real_resumen.txt`:
+   ```bash
+   ./carro.sh terminar
+   ./carro.sh traer
+   ./carro.sh restaurar
+   python3 evaluar_carro.py --mapa lab3
+   ```
+
+**Freno por personas (opcional), en la laptop:** `cd yolo && ./yolo.sh --topic /sensors/camera/color/image_raw/compressed --imgsz 416`
+
+## Si algo falla
+
+| Síntoma | Qué hacer |
+|---|---|
+| `el LiDAR no cuadra ahí` aunque el carro está en la marca y ORB-SLAM3 dice (0, 0) | Mapa equivocado o partido. Revisa el nombre en `navegar` (pasó el 4-dic con `lab`) |
+| `!!!! ORB-SLAM3 SE PERDIÓ Y EMPEZÓ OTRO MAPA` al mapear | Ese mapa no sirve: `terminar` y mapear de nuevo con otro nombre. Gira despacio, viendo muebles, no paredes lisas |
+| `EKF esperando`, `ORB perdido` o `El carro no sabe dónde está` | ORB-SLAM3 no se ubica. Lleva el carro a un lugar bien mapeado, viendo hacia donde se vio al mapear |
+| `el LiDAR no cuadra` | ORB-SLAM3 se equivocó de lugar y el LiDAR lo frenó. Mueve el carro un poco |
+| `SIN RUTA` | La meta está sin explorar o a menos de 25 cm de un obstáculo |
+| `¡OTRO NODO manda velocidad!` | Cierra `mando` |
+| No retrocede | Falta `./carro.sh calibrar` |
+| Se va al lado contrario | Repite la calibración |
+| Se detiene lejos de la meta, frente a una pared | Es el freno del carro: no puede acercarse a menos de unos 70 cm |
+
+## Qué cambió respecto a Gazebo
+
+| En el carro real | Qué causaba | Corrección |
+|---|---|---|
+| El LiDAR ve partes del carro (0.18 y 0.23 m) | La reversa salía siempre "bloqueada" y había obstáculos falsos | `lidar.py` las quita |
+| La reversa recibe menos fuerza | En la simulación con este efecto: 1 de 8 metas; corregido: 8 de 8 | `reverse_offset`, lo mide `calibrar` |
+| Ruedas e IMU sin sincronizar | Giraba de 4 a 16 % de más | `ekf_node.py` usa solo el giroscopio |
+| Conserva la última velocidad | Si se cae la WiFi seguiría andando | `vigilante_node.py`, a bordo |
+| Los procesos lanzados por SSH ignoran Ctrl+C | El mapa de ORB-SLAM3 no se guardaba | `carro_orbslam.sh` avisa directo al nodo |
+| La WiFi es lenta | El mapa pesaba 640 kB por segundo | Se publica solo lo explorado |
+| Tope de dirección 0.50 rad | Gazebo usaba 0.512 y 0.498 | `nav.yaml` |
