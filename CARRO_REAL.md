@@ -5,6 +5,13 @@ Todo se hace desde la laptop, con `./carro.sh`. Entrega: **12 de diciembre, 7 am
 
 ## Lunes 7-dic: qué sigue
 
+> **Actualización del 6-dic (reporte):** `reporte/reporte.tex` ya está redactado; solo faltan, en rojo, los datos de las 20 metas
+> con cinta, la caja sorpresa en el carro real y los nombres. Cómo terminarlo: comentario al inicio de `reporte.tex`.
+> - `metas probar` ahora guarda también dónde creía estar ORB-SLAM3 al llegar (columna `error_orb_m`). Llega al carro con `./carro.sh subir`.
+> - **Por qué importa:** el 4-dic, en el último tramo, ORB-SLAM3 y el filtro se separaron hasta 86 cm (`reporte/figuras/real_consistency.png`).
+>   La cinta dirá cuál de los dos acertaba. Medir con cuidado: es el resultado central del reporte.
+> - La entrega es el **martes**: si es a las 7 am, las 20 metas tienen que quedar el **lunes**.
+
 1. `nmcli con up carrito`, `ros2 daemon stop` y **`./carro.sh subir`** (7 líneas OK). Trae dos cosas que el carro
    todavía no tiene: la vista de ORB-SLAM3 (`./carro.sh slam`) y el arreglo del mapa movido medio cuadro.
    Si `subir` da un error de compilación, no sigas: ORB-SLAM3 no arranca hasta arreglarlo.

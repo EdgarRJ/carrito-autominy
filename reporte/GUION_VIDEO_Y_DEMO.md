@@ -10,7 +10,7 @@ La guía pide los mismos elementos que el reporte.
 | 1:20–2:30 | Metodología | Diagrama; luego RViz con mapa, árbol RRT* y ruta | ORB-SLAM3, filtro de Kalman, LiDAR como árbitro, RRT*, pure pursuit |
 | 2:30–2:50 | Gazebo | Navegación en Gazebo acelerada | 20 de 20 metas, 3.4 cm |
 | 2:50–4:10 | **Carro real** | Pantalla y carro a la vez: mapeo acelerado, 3 metas sin cortes, la caja sorpresa | Los números medidos con cinta |
-| 4:10–4:40 | Conclusiones | Tabla de diferencias Gazebo–carro | Qué aprendimos, qué falta, uso de IA |
+| 4:10–4:40 | Conclusiones | Tabla de diferencias Gazebo–carro | Qué aprendimos y qué falta |
 
 Graba las metas **sin cortes**, con la pantalla y el carro en cuadro, para que se vea que nadie lo maneja.
 

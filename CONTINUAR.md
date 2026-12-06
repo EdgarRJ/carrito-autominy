@@ -40,7 +40,7 @@
 - Herramientas recomendadas: ORB-SLAM, PyTorch, cuaterniones, filtro de Kalman, métricas cuantitativas
   y figuras.
 - Reporte IEEE en inglés con: título, abstract, introducción, estado del arte, metodología, resultados
-  y conclusiones. **Si se usó IA, hay que declararlo y decir cómo.**
+  y conclusiones. (La guía vigente es `IntRob2026_Proyectos_Finales_ES.pdf`, del 6-dic; ya no pide declarar el uso de IA.)
 - Video de 5 minutos máximo y demo de 20 minutos máximo.
 - **No hay prórroga**, y si el reporte o el video se pasan del límite se rechazan.
 
@@ -315,7 +315,7 @@ Datos del carro que usa (sacados del URDF y de la práctica anterior):
 6. **2.ª sesión:** unas 20 metas para las métricas. Medir error final de posición y orientación, tasa de
    éxito, tiempo y largo de ruta, re-planes, tiempo y nodos de RRT\*, y ATE/RPE de ORB-SLAM3 y del EKF
    contra RTAB-Map. Herramienta sugerida: `evo` (`pip install evo`) sobre las trayectorias TUM.
-7. **Figuras y reporte IEEE** (inglés, 6–12 páginas, declarando el uso de IA), **video** de 5 min máximo
+7. **Figuras y reporte IEEE** (inglés, 6–12 páginas), **video** de 5 min máximo
    y **ensayo completo de la demo** antes del 12-dic.
 
 ---

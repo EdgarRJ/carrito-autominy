@@ -15,3 +15,8 @@ mapa3d/mapas/
 # copias del proyecto
 proyecto_carrito_*.zip
 datos_carro/
+reporte/*.aux
+reporte/*.fdb_latexmk
+reporte/*.fls
+reporte/*.log
+reporte/*.out

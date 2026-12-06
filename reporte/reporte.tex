@@ -1,17 +1,31 @@
 % Final project report. Compile with pdflatex (Overleaf: upload the whole 'reporte' folder).
 % \PEND{...} (red) marks what is still missing. Before submitting, NONE may remain. Length limit: 6 to 12 pages.
+%
+% CÓMO TERMINARLO después de medir las 20 metas con cinta (ver CARRO_REAL.md):
+%   1. ./carro.sh traer   y   python3 evaluar_carro.py --mapa lab3 --corridas 121929 123947 131506 <corridas nuevas>
+%      Eso rehace figuras/real_map.png, real_consistency.png, real_goals.png y real_resumen.txt.
+%   2. Copiar los números de real_resumen.txt a la Tabla "tab:real" y a los \PEND del resumen, resultados y conclusiones.
+%   3. grep -n PEND reporte.tex  -> no debe quedar ninguno.  Luego: latexmk -pdf reporte.tex  (6 a 12 páginas).
 \documentclass[conference]{IEEEtran}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{amsmath,amssymb,graphicx,booktabs,xcolor,url,tikz}
 \usetikzlibrary{arrows.meta,positioning}
 \newcommand{\PEND}[1]{\textcolor{red}{\textbf{[#1]}}}
-\newcommand{\fig}[2]{\IfFileExists{figuras/#1}{\includegraphics[width=#2]{figuras/#1}}{\fbox{\parbox[c][3cm][c]{0.85\columnwidth}{\centering\PEND{missing figuras/#1}}}}}
+\newcommand{\fig}[2]{\IfFileExists{figuras/#1}{\includegraphics[width=#2]{figuras/#1}}{\fbox{\parbox[c][3cm][c]{0.85\columnwidth}{\centering\PEND{missing figuras/\detokenize{#1}}}}}}
 \begin{document}
-\title{LiDAR-Verified ORB-SLAM3 and RRT* Navigation\\for an Autonomous Ackermann Robotic Car}
-\author{\IEEEauthorblockN{\PEND{Names of the team}}
-\IEEEauthorblockA{Introduction to Robotics, Instituto Nacional de Astrof\'isica, \'Optica y Electr\'onica (INAOE)\\
-\PEND{e-mails}}}
+\title{LiDAR-Verified ORB-SLAM3 and RRT*\\Navigation for an Autonomous\\Ackermann Robotic Car}
+\author{\IEEEauthorblockN{Edgar Alan Rangel Jim\'enez}
+\IEEEauthorblockA{Instituto Nacional de Astrof\'isica,\\
+\'Optica y Electr\'onica (INAOE)\\
+Puebla, Mexico\\
+\PEND{e-mail}}
+\and
+\IEEEauthorblockN{Sergio Jafet Arizmendi Rojas}
+\IEEEauthorblockA{Instituto Nacional de Astrof\'isica,\\
+\'Optica y Electr\'onica (INAOE)\\
+Puebla, Mexico\\
+\PEND{e-mail}}}
 \maketitle
 
 \begin{abstract}
@@ -22,7 +36,9 @@ another place and the LiDAR contradicts it, the jump is rejected. A 2D occupancy
 by an RRT* planner with bounded-curvature corners, and a pure-pursuit controller follows the path with obstacle stops, backing
 maneuvers, and replanning. In Gazebo the car reached 20 of 20 goals with a mean true error of 3.4~cm. We then describe the differences
 found when moving to the real car, including a LiDAR that sees the car's own body, an asymmetric reverse command, and unsynchronized
-sensors, and how they were corrected. On the real car, \PEND{one sentence with the real results}.
+sensors, and how they were corrected. On the real car, an area of 82~m$^2$ of the INAOE Robotics Laboratory hall was mapped,
+the car reached 4 of 4 preliminary goals, and in a test with goals measured with a tape it reached \PEND{N} of \PEND{20} with a
+mean error of \PEND{X}~cm.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -50,6 +66,8 @@ Our contributions are:
 \item a documented list of simulation-to-reality differences that are invisible in Gazebo and break the system on the real car,
 together with their corrections and repeatable tests.
 \end{itemize}
+Section~II reviews related work, Section~III describes the method, Section~IV reports the experiments in simulation and on the
+real car, and Section~V concludes.
 
 \section{Review of the State of the Art}
 \subsection{Visual and LiDAR SLAM}
@@ -86,7 +104,7 @@ laptop. If the wireless link fails, the car loses only the person stop; a node o
 \begin{table}[t]
 \caption{Properties measured on the real car}\label{tab:car}\centering
 \begin{tabular}{ll}\toprule
-Wheelbase & 0.255 m (0.27 m in the factory odometry)\\
+Wheelbase & 0.255 m (0.27 m in factory odometry)\\
 Steering limits & $\pm 0.50$ rad (min.\ radius 0.47 m)\\
 Speed command & $v\,[\mathrm{m/s}] = 2\,u$; no motion if $|v|<0.05$\\
 Wheel odometry / gyroscope & 100 Hz / 100 Hz, not synchronized\\
@@ -107,13 +125,23 @@ Factory emergency brake & obstacle $\le 0.52$ m ahead, $\pm 0.35$ rad\\\bottomru
 \caption{System architecture. The LiDAR corrects the pose, verifies ORB-SLAM3, builds the grid, and stops the car.}\label{fig:arch}
 \end{figure}
 
+\subsection{Frames and orientation}
+All poses travel as ROS messages whose orientation is a unit quaternion $\mathbf{q}=(q_x,q_y,q_z,q_w)$, which avoids the
+singularities of Euler angles in the 3D camera poses. The planar filter uses only the yaw, obtained as
+\begin{equation}
+\theta=\operatorname{atan2}\!\big(2(q_w q_z+q_x q_y),\;1-2(q_y^2+q_z^2)\big),
+\end{equation}
+and writes it back as $\mathbf{q}=(0,\,0,\,\sin\tfrac{\theta}{2},\,\cos\tfrac{\theta}{2})$. The transform tree is
+\texttt{orb\_map}$\to$\texttt{map}$\to$\texttt{odom}$\to$\texttt{base\_link}: the filter publishes the first link, so the transforms
+of the factory software are not modified. The origin of \texttt{orb\_map} is the pose of the car when the mapping started.
+
 \subsection{Visual SLAM}
 ORB-SLAM3 runs in RGB-D mode on color images with aligned depth. The pose of the camera in the world, $T_{wc}$, is expressed for the rear axle of the
 car with the fixed transform $T_{bc}$ between the base and the camera,
 \begin{equation}
 T_{mb}=T_{bc}\,T_{wc}\,T_{bc}^{-1},
 \end{equation}
-so that the origin of the map is the pose of the car when the mapping started. Orientations travel as unit quaternions in all messages.
+where the rotations are composed as quaternions before the pose is projected to the plane.
 Three changes to ORB-SLAM3 were needed: a counter declared as Boolean that prevents C++17 compilation; a localization mode that did not recover after losing
 track; and a new function that starts in the stored map instead of creating an empty one. Color and depth images more than 25~ms apart are discarded, because joining neighboring frames shifts the depth by several pixels while turning.
 
@@ -148,7 +176,9 @@ LiDAR then confirms the error.
 
 \subsection{Occupancy grid}
 The grid has 5~cm cells and log-odds updates. A scan is integrated only when the pose is certain and the car is not turning fast. Beams without an
-echo are ignored, since glass and black surfaces also produce them. The published grid is cropped to the explored area, which lowers the
+echo are ignored, since glass and black surfaces also produce them. On the real car the LiDAR also sees parts of the car itself at
+0.18 and 0.23~m; returns closer than 0.25~m are removed except in a $\pm60^\circ$ sector in front, where there is no part of the car
+but there may be an obstacle. The published grid is cropped to the explored area, which lowers the
 message from 640~kB to tens of kB over the wireless link.
 
 \subsection{Path planning}
@@ -165,14 +195,22 @@ Cruise speed is 0.24~m/s and it decreases with curvature and near the goal. The 
 replans, up to four times. A goal behind the car triggers a three-point turn. The factory brake stops the motors without informing any node,
 so the controller watches a slightly larger zone (0.57~m) and replans before the brake acts. The car also stops if the pose is older than 0.5~s, if the LiDAR
 is older than 0.6~s, or if YOLO detects a near person. The car keeps its last speed command indefinitely, so a watchdog on board
-publishes zero speed when commands stop for 0.5~s.
+publishes zero speed when commands stop for 0.5~s. A stop button on the laptop cancels the goal and sends zero speed.
+
+Before driving, a calibration program, run with the wheels off the ground, checks the sign of the steering, the speed, and the
+gyroscope, and measures the extra command that the reverse gear needs (Section~\ref{sec:gap}).
 
 \section{Experimental Results}
 \subsection{Simulation setup}
 The car was modeled in Gazebo Harmonic with the geometry, frames, topics, dead zone, steering limits, and emergency brake of the real one. Wheel
 odometry has 2\% scale error and a 6\% yaw error, and depth noise grows with the square of the distance. Gazebo gives the true pose, which is
-used only to measure. We report the absolute trajectory error (ATE) and the relative pose error (RPE) per meter~\cite{sturm}, both as
-root-mean-square values; the trajectories are not aligned, because navigation needs map coordinates.
+used only to measure. We report the absolute trajectory error~\cite{sturm}
+\begin{equation}
+\mathrm{ATE}=\Big(\frac1N\sum_{i=1}^{N}\lVert \hat{\mathbf{p}}_i-\mathbf{p}_i\rVert^2\Big)^{1/2},
+\end{equation}
+where $\hat{\mathbf{p}}_i$ and $\mathbf{p}_i$ are the estimated and true positions at the same time, and the relative pose error (RPE),
+the same quantity for the motion between poses 1~m apart. The trajectories are not aligned before comparing them, because
+navigation needs map coordinates. A goal counts as reached when the car stops and its true distance to the goal is at most 30~cm.
 
 \subsection{Mapping in simulation}
 Table~\ref{tab:ate} and Fig.~\ref{fig:simmap} show a 107~m mapping run. Wheel odometry had an RMS error of 2.3~m, while the filter had 2.6~cm
@@ -230,7 +268,7 @@ ORB-SLAM3 closes a wrong loop while mapping, the map must be repeated.
 \begin{figure*}[t]\centering\fig{sim_jumps.png}{0.88\textwidth}
 \caption{Repetitive world built to make ORB-SLAM3 fail. Its jumps are contained by the LiDAR referee.}\label{fig:simjump}\end{figure*}
 
-\subsection{From simulation to the real car}
+\subsection{From simulation to the real car}\label{sec:gap}
 Before driving, we inspected the real sensors and the source code of the car. Table~\ref{tab:gap} lists differences that did not appear in
 Gazebo. Two of them deserve comment.
 
@@ -241,8 +279,9 @@ used while it is alive.
 
 \emph{Weak reverse.} The car converts speed to motor command as $c=189.4\,v+21$. The constant helps to overcome friction forward but is
 subtracted in reverse: for 0.16~m/s the command is $+51$ forward and only $-9$ backward. We modeled it in a light kinematic simulator,
-assuming that the first 21 units are lost in friction. Without compensation the car reached 1 of 8 goals; with it, 8 of 8. The actual
-compensation is measured on the car with its wheels off the ground: \PEND{value of reverse\_offset from calibracion.yaml}.
+assuming that the first 21 units are lost in friction. Without compensation the car reached 1 of 8 goals; with it, 8 of 8. On the
+real car, with the wheels off the ground, a forward command of 0.08 gave 0.151~m/s (0.16~m/s expected), and reverse needed an extra
+0.12 in normalized units: with it, reverse reached 0.171~m/s. A rotation of $90^\circ$ was measured as $90^\circ$ by the gyroscope.
 
 \begin{table}[t]
 \caption{Differences found between simulation and the real car}\label{tab:gap}\centering
@@ -259,39 +298,80 @@ Processes started by SSH ignore the interrupt signal & ORB-SLAM3 did not save it
 
 \subsection{Real car: stationary tests}
 With the car still, all nodes were run on the NUC. ORB-SLAM3 received 15~Hz depth images and 13~Hz color images and processed the sampled frames in 17 to 28~ms right after starting. In a longer stationary session, samples between 32 and 126~ms
-appeared after about three minutes, above the 67~ms period; \PEND{confirm with the driving runs whether this persists}.
+appeared after about three minutes, above the 67~ms period. While driving to goals on December~4, ORB-SLAM3 kept tracking during
+100\% of the driving time, so these slower frames did not cause a loss of tracking.
 The EKF process took about 37\% of one core. The LiDAR score against the grid was 0.96 to 0.99 while mapping. After closing the system, loading the stored
 map, and starting again in the same place, ORB-SLAM3 relocalized at the first image, the filter started at $(0.00, 0.00)$~m, and the LiDAR
 score was 0.91--0.93. The navigation stack was also run on the NUC against the light simulator: 8 of 8 goals with a mean filter error of 1.7~cm.
 
 \subsection{Real car: mapping}
-\PEND{Date, size of the hall, distance driven, duration, explored area. Values from real\_resumen.txt}
+On December~4, 2026, the hall was mapped by driving the car with a gamepad for 20.7~m in 143~s. ORB-SLAM3 tracked during the whole
+run, and the LiDAR score along the filtered trajectory was 0.85 on average (minimum 0.67). The grid contains 82.4~m$^2$ of free space
+and 9.3~m$^2$ of occupied cells, in a frame of about $10\times12$~m (Fig.~\ref{fig:realmap}). Over the same run, wheel odometry alone
+separated from the filtered pose by 3.4~m on average and 6.5~m at most, while ORB-SLAM3 stayed within 9.8~cm of it.
+
+Two earlier attempts failed and are instructive. In the first, ORB-SLAM3 lost track during a sharp U-turn and stored two separate maps.
+When this atlas was loaded, ORB-SLAM3 started in the map that did not match the place, and the start-up check of the LiDAR refused
+its pose, as designed. The second attempt was interrupted after a few meters. The tools now warn when ORB-SLAM3 splits the map.
 
 \begin{figure}[t]\centering\fig{real_map.png}{\columnwidth}
-\caption{Map of the Robotics Lab hall and trajectories of the real car.}\label{fig:realmap}\end{figure}
+\caption{Map of the Robotics Lab hall built by the real car, with the trajectories of the December~4 runs. Wheel odometry leaves
+the hall after a few meters.}\label{fig:realmap}\end{figure}
 
 \subsection{Real car: navigation}
-\PEND{Goals reached out of N, error measured with a tape, time per goal, stops, replans, unexpected obstacle test. Values from real\_resumen.txt}
+In a first session, four goals were given with the \emph{2D Goal Pose} tool of RViz; the planned paths were 2.9 to 6.7~m long. The car reached all
+of them by itself; the filter estimated final errors from 2.6 to 14.9~cm (mean 7.5~cm). Each goal took 55~s on average, and the car
+drove 8.7~m for plans of 5.4~m, because of 49 safety stops, 9 back-ups, and 11 replans in total. RRT* computed 16
+plans in 1.14~s on average (at most 1.53~s). After one goal, the car was carried back by hand to the start mark: ORB-SLAM3
+relocalized, the LiDAR confirmed the jump, and the filter recovered its pose without a restart.
+
+Fig.~\ref{fig:realcons} shows whether the two estimates agreed while driving. For most of the run, ORB-SLAM3 and the filter differed by
+less than 0.15~m (median 0.07~m), and the LiDAR score stayed between 0.6 and 0.85. In the last segment they diverged by up to
+0.86~m and the score fell to about 0.5, lower than in simulation, where it stayed above 0.9. Since the real car has no ground truth,
+the final error was measured with a tape for each goal, together with the errors estimated by the filter and by ORB-SLAM3 alone.
+
+\begin{figure}[t]\centering\fig{real_consistency.png}{\columnwidth}
+\caption{Real car, longest run of December~4: distance between the ORB-SLAM3 pose and the filtered pose (top) and LiDAR score of
+the filtered pose against the stored map (bottom).}\label{fig:realcons}\end{figure}
+
+Table~\ref{tab:real} summarizes the navigation tests on the real car. \PEND{Two or three sentences on the 20 goals: how many were
+reached, the error measured with the tape compared with the filter and with ORB-SLAM3, and what failed if any goal was missed.}
+\PEND{One sentence on the unexpected box placed on the route: did the car stop, back up, and go around it?}
+
+\begin{table}[t]
+\caption{Navigation on the real car}\label{tab:real}\centering
+\begin{tabular}{lcc}\toprule
+ & Dec.~4 & \PEND{Dec.~7}\\
+ & RViz goals & tape goals\\\midrule
+Goals reached & 4 of 4 & \PEND{N of 20}\\
+Error measured with tape (cm) & -- & \PEND{mean / max}\\
+Error estimated by the filter (cm) & 7.5 / 14.9 & \PEND{mean / max}\\
+Error estimated by ORB-SLAM3 (cm) & -- & \PEND{mean / max}\\
+Time per goal (s) & 55.0 / 85.8 & \PEND{mean / max}\\
+Planning time (s) & 1.14 / 1.53 & \PEND{mean / max}\\
+Stops / back-ups / replans & 49 / 9 / 11 & \PEND{totals}\\\bottomrule
+\end{tabular}\end{table}
 
 \begin{figure}[t]\centering\fig{real_goals.png}{\columnwidth}
-\caption{Final position error on the real car, measured with a tape and as estimated by the filter.}\label{fig:realgoals}\end{figure}
+\caption{Final position error for each goal on the real car: measured with a tape, and as estimated by the filter and by ORB-SLAM3.}\label{fig:realgoals}\end{figure}
 
 \subsection{Limitations}
 The simulation results are one run of 20 goals in an invented hall with good texture, always starting where the map began. The car cannot
-end closer than about 70~cm to a wall in front, because of the factory brake. The camera sees $55^\circ$, so a corridor mapped in
-one direction may not be recognized in the other; the mapping route must cover both. \PEND{limitations observed on the real car}
+end closer than about 70~cm to a wall in front, because of the factory brake, and this brake zone also causes frequent stops in narrow
+passages. The camera sees $55^\circ$, so a corridor mapped in one direction may not be recognized in the other; the mapping route must cover
+both and avoid sharp U-turns, which split the map on the real car. On the real car, the LiDAR score while navigating (0.6 to 0.7 on
+average) was lower than while mapping (0.85); people walking by and objects moved after mapping are possible causes. The person
+detector was implemented but not evaluated quantitatively.
 
 \section{Conclusions}
 We presented a complete navigation system for a car-like robot without artificial landmarks. ORB-SLAM3 finds the car in the map, and the LiDAR
 corrects that pose and has the authority to contradict it. In simulation this kept the pose within 12.4~cm while visual SLAM had errors of 4.7~m, and
 the car reached 20 of 20 goals with 3.4~cm of error. Moving to the real car showed that a simulation can be exact in geometry and still hide
 problems in signals, timing, and actuators. Reading the car's code and measuring its sensors before driving uncovered failures that would otherwise
-have appeared as a car that does not back up or a map that is not saved. \PEND{conclusion from the real results}. Future work includes controlling the final
-orientation, and a planner that considers the curvature of the car during the search.
-
-\section*{Use of Artificial Intelligence}
-Claude Code (Anthropic) was used to write and debug part of the source code, to analyze the experimental records, and to draft and edit the
-English text of this report. \PEND{The team must review this statement so that it describes exactly what was done.} The authors reviewed the content and are responsible for it.
+have appeared as a car that does not back up or a map that is not saved. On the real car, the system mapped the hall without markers,
+recovered its pose after being carried by hand, and reached \PEND{N of 20} goals with a mean error of \PEND{X}~cm measured with a tape.
+\PEND{One sentence: which estimate was closer to the tape, the filter or ORB-SLAM3 alone.} Future work includes controlling the final
+orientation, a planner that considers the curvature of the car during the search, and updating the stored map when the furniture changes.
 
 \begin{thebibliography}{00}
 \bibitem{autominy} Freie Universit\"at Berlin, ``AutoMiny.'' [Online]. Available: \url{https://autominy.github.io/AutoMiny/}

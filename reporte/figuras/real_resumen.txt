@@ -1,11 +1,15 @@
 MAPA lab3: 82.4 m² libres, 9.3 m² ocupados
+  marco del mapa: 10.0 x 12.1 m
 TRAYECTORIAS (cuánto se separan del filtro, en metros)
   corrida_20261204_121929: 20.7 m en 143 s | ruedas: media 3.365 máx 6.529 | ORB-SLAM3: media 0.020 máx 0.098
      ORB-SLAM3 ubicado 100.0 % del tiempo; LiDAR contra mapa 0.85 (mín 0.67)
   corrida_20261204_123947: 29.6 m en 1641 s | ruedas: media 7.515 máx 13.878 | ORB-SLAM3: media 0.073 máx 5.618
      ORB-SLAM3 ubicado 99.3 % del tiempo; LiDAR contra mapa 0.81 (mín 0.06)
+     NAVEGANDO 152 s: ORB-SLAM3 ubicado 100.0 %; LiDAR contra mapa media 0.71 (mín 0.46); ORB-SLAM3 a 0.07 m del filtro en mediana, p95 0.76, máx 0.86
   corrida_20261204_131506: 17.7 m en 308 s | ruedas: media 3.450 máx 5.157 | ORB-SLAM3: media 0.286 máx 2.900
      ORB-SLAM3 ubicado 53.2 % del tiempo; LiDAR contra mapa 0.63 (mín 0.07)
+     NAVEGANDO 68 s: ORB-SLAM3 ubicado 100.0 %; LiDAR contra mapa media 0.63 (mín 0.40); ORB-SLAM3 a 0.23 m del filtro en mediana, p95 0.46, máx 0.53
+  (figura real_consistency.png: corrida_20261204_123947)
 
 PLANES: 16 (11 re-planes)
   tiempo de cálculo            media 1.142  mediana 1.521  desv 0.656  máx 1.532 s

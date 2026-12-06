@@ -36,6 +36,19 @@ class Metas(Node):
         self.create_subscription(String, "/nav/plan_info", lambda m: setattr(self, "info", m.data), 10)
         self.create_subscription(String, "/nav/estado", lambda m: setattr(self, "estado", m.data), 10)
         self.create_subscription(Int32, "/orbslam3/state", lambda m: setattr(self, "orb", m.data), 10)
+        # lo que cree ORB-SLAM3 solo (sin el filtro): sirve para ver, con la cinta, cuál de los dos acertaba
+        self.orb_pose, self.orb_t = None, 0.0
+        self.create_subscription(Odometry, "/orbslam3/odom", self.on_orb, 10)
+
+    def on_orb(self, m):
+        p = m.pose.pose
+        self.orb_pose, self.orb_t = (p.position.x, p.position.y), time.monotonic()
+
+    def error_orb(self, meta):
+        """Distancia a la meta según ORB-SLAM3, si está ubicado y su pose es reciente; si no, ''."""
+        if self.orb_pose is None or self.orb not in (2, 5) or time.monotonic() - self.orb_t > 1.0:
+            return ""
+        return round(math.hypot(self.orb_pose[0] - meta[0], self.orb_pose[1] - meta[1]), 3)
 
     def on_odom(self, m):
         p = m.pose.pose
@@ -130,12 +143,17 @@ def main():
                 res, dur = n.ir(meta, a.limite)
                 n.espera(lambda: False, 1.5)      # que termine de frenar
                 cree = math.hypot(n.pose[0] - meta[0], n.pose[1] - meta[1]) if n.pose else float("nan")
-                print("%s en %.0f s. El carro cree que quedó a %.0f cm." % (res.upper(), dur, 100 * cree))
+                eorb = n.error_orb(meta)
+                print("%s en %.0f s. El carro cree que quedó a %.0f cm%s." % (res.upper(), dur, 100 * cree,
+                      " (ORB-SLAM3 solo: %.0f cm)" % (100 * eorb) if eorb != "" else ""))
                 t = input("   Error medido con cinta, en cm (Enter = no medido): ").strip().replace(",", ".")
                 f = {"fecha": time.strftime("%Y-%m-%d %H:%M:%S"), "punto": k, "x": round(meta[0], 3), "y": round(meta[1], 3),
                      "resultado": res, "duracion_s": round(dur, 1), "error_creido_m": round(cree, 3),
-                     "error_medido_m": round(float(t) / 100, 3) if t else "",
+                     "error_medido_m": round(float(t) / 100, 3) if t else "", "error_orb_m": eorb,
                      "inicio_x": round(ini[0], 3) if ini else "", "inicio_y": round(ini[1], 3) if ini else ""}
+                if os.path.exists(out) and open(out).readline().strip().split(",") != list(f):
+                    # archivo de una versión anterior, con otras columnas: se aparta para no desalinear los datos
+                    os.rename(out, out.replace(".csv", "_%s.csv" % time.strftime("%Y%m%d_%H%M%S")))
                 nuevo = not os.path.exists(out)
                 with open(out, "a", newline="") as h:
                     w = csv.DictWriter(h, fieldnames=list(f))
