@@ -68,6 +68,7 @@ mando max_speed:=0.12
 # ===== 6b. O AUTOMATICO: el carro elige 10 puntos, los recorre 2 veces y mide con el LiDAR =====
 # Con navegar corriendo y el carro en la marca. Corre dentro del carro (sigue aunque cambies de WiFi).
 # Alguien junto al carro todo el tiempo. ENTER en freno detiene toda la prueba.
+# Solo elige puntos y rutas por donde paso el carro al mapear (bajo mesas el mapa dice libre).
 ./carro.sh automatico
 ./carro.sh automatico ver
 

@@ -23,6 +23,7 @@ from visualization_msgs.msg import Marker
 
 from .geom import set_quat, yaw_from_quat
 from .grid import inflate
+from .zona import mascara, trayectoria_de_mapeo
 from .rrt_star import RRTStar
 
 
@@ -35,6 +36,11 @@ class PlannerNode(Node):
         self.unknown_is_obstacle = p("unknown_is_obstacle", True).value
         self.occ_threshold = p("occupied_threshold", 55).value
         self.use_goal_yaw = p("use_goal_yaw", True).value
+        # Solo por donde pasó el carro al mapear, ensanchado esto (m); 0 = sin límite. Ver zona.py
+        self.zona_m = p("zona_recorrida_m", 0.6).value
+        nombre = p("map_name", "").value
+        self.recorrido = trayectoria_de_mapeo(nombre) if self.zona_m > 0 and nombre else None
+        self.zona, self.zona_stamp = None, None
         self.results_dir = os.path.expanduser(p("results_dir", "~/carrito_nav/resultados").value)
         self.rrt_args = dict(step=p("step", 0.35).value, goal_bias=p("goal_bias", 0.10).value,
                              neighbor_radius=p("neighbor_radius", 0.9).value, max_iter=p("max_iter", 6000).value,
@@ -57,6 +63,9 @@ class PlannerNode(Node):
         os.makedirs(self.results_dir, exist_ok=True)
         self.csv_path = os.path.join(self.results_dir, "planes.csv")
         self.get_logger().info("RRT* listo. Metas en /goal_pose (RViz '2D Goal Pose') o /nav/goal_point")
+        if self.recorrido is not None:
+            self.get_logger().info("Rutas solo a %.1f m o menos de por donde pasó el carro al mapear (%d puntos)" % (
+                self.zona_m, len(self.recorrido)))
 
     def on_map(self, m):
         self.map_msg = m
@@ -94,6 +103,21 @@ class PlannerNode(Node):
         t0 = time.monotonic()
         free = self.free_mask()
         m = self.map_msg
+        if self.recorrido is not None:
+            org, res = (m.info.origin.position.x, m.info.origin.position.y), m.info.resolution
+            if self.zona_stamp != m.header.stamp:
+                self.zona = mascara(self.recorrido, free.shape, org, res, self.zona_m)
+                self.zona_stamp = m.header.stamp
+            gi = (int((self.goal[1] - org[1]) / res), int((self.goal[0] - org[0]) / res))
+            if not (0 <= gi[0] < free.shape[0] and 0 <= gi[1] < free.shape[1] and self.zona[gi]):
+                self.plan_pub.publish(Path(header=self.header()))
+                self.info("SIN RUTA a (%.2f, %.2f): fuera de la zona que recorrió el carro al mapear "
+                          "(bajo mesas o tras una puerta el LiDAR ve libre)" % (self.goal[0], self.goal[1]))
+                return
+            # la zona, más 0.8 m alrededor del carro (por si quedó un poco fuera)
+            yy, xx = np.ogrid[:free.shape[0], :free.shape[1]]
+            cerca = (xx - (self.pose[0] - org[0]) / res + 0.5) ** 2 + (yy - (self.pose[1] - org[1]) / res + 0.5) ** 2 <= (0.8 / res) ** 2
+            free = free & (self.zona | cerca)
         rrt = RRTStar(free, m.info.resolution, (m.info.origin.position.x, m.info.origin.position.y), **self.rrt_args)
         path = rrt.plan(self.pose[:2], self.goal[:2], start_yaw=self.pose[2], goal_yaw=self.goal[2])
         st = rrt.stats

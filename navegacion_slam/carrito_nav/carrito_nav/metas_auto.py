@@ -3,7 +3,9 @@
   ros2 run carrito_nav metas_carro auto [--n 10] [--vueltas 2] [--margen 0.75] [--semilla 7] [--sin-casa]
   (desde la laptop: ./carro.sh automatico; sigue corriendo en el carro aunque se cierre la laptop)
 
-1. Del mapa guardado elige n puntos bien repartidos, a --margen m o más de paredes y muebles y alcanzables.
+1. Elige n puntos bien repartidos POR DONDE PASÓ EL CARRO AL MAPEAR (a 35 cm o menos de esa trayectoria), a --margen m
+   o más de lo que ve el LiDAR. El mapa también marca libre lo que hay bajo mesas y escritorios (el LiDAR solo ve patas)
+   y lo que se ve por una puerta abierta: el 7-dic eso mandó al carro casi fuera del laboratorio.
 2. Los recorre --vueltas veces, en el mismo orden (la 2.ª vuelta mide si regresa al mismo lugar).
    Al final de cada vuelta regresa a la marca de inicio (0, 0) y espera 20 s: ahí sí se puede medir con cinta.
 3. Al llegar, con el carro quieto, calcula dónde está con el LiDAR contra el mapa guardado (5 escaneos) y lo compara
@@ -32,6 +34,7 @@ from .geom import yaw_from_quat
 from .grid import GridMap, inflate
 from .lidar import sin_carro
 from .scanmatch import ScanMatcher, scan_points
+from .zona import largo, mascara, trayectoria_de_mapeo
 
 COLUMNAS = ["fecha", "vuelta", "punto", "x", "y", "yaw_deg", "resultado", "duracion_s", "error_creido_m", "error_orb_m",
             "error_lidar_m", "lidar_vs_filtro_m", "score_lidar", "lidar_x", "lidar_y", "filtro_x", "filtro_y"]
@@ -43,8 +46,9 @@ def cargar(base):
     return g, p
 
 
-def elegir_metas(base, inicio, n, margen, semilla):
-    """n puntos repartidos en lo libre del mapa, a 'margen' m o más de lo ocupado o desconocido y alcanzables."""
+def elegir_metas(base, inicio, n, margen, semilla, recorrido=None, cerca=0.35):
+    """n puntos repartidos en lo libre del mapa, a 'margen' m o más de lo ocupado o desconocido, alcanzables y, si se da
+    'recorrido' (trayectoria del mapeo), a 'cerca' m o menos de ella."""
     g, p = cargar(base)
     res, ox, oy = g.res, g.origin[0], g.origin[1]
     malo = ~g.touched | (p >= 0.5)
@@ -65,7 +69,9 @@ def elegir_metas(base, inicio, n, margen, semilla):
             if 0 <= v < ny and 0 <= u < nx and paso[v, u] and not alc[v, u]:
                 alc[v, u] = True
                 q.append((v, u))
-    for m in (margen, margen - 0.1, margen - 0.2, 0.45):
+    if recorrido is not None:
+        alc &= mascara(recorrido, alc.shape, (ox, oy), res, cerca)
+    for m in (margen, margen - 0.1, margen - 0.2, margen - 0.3, 0.35):
         cand = np.argwhere(alc & ~inflate(malo, int(math.ceil(m / res))))
         if len(cand) >= 5 * n:
             break
@@ -174,7 +180,12 @@ def correr(nodo, a, puntos, ruta_puntos):
         if time.monotonic() - t0 > 300:
             raise SystemExit("!! En 5 minutos el carro no se ubicó (¿navegar corriendo? ¿carro en la marca?)")
         nodo.espera(lambda: False, 1.0)
-    metas, margen, yaw_casa = elegir_metas(base, nodo.pose, a.n, a.margen, a.semilla)
+    recorrido = trayectoria_de_mapeo(a.mapa)
+    if recorrido is None:
+        print("!! No encontré la trayectoria con la que se hizo el mapa %s: las metas pueden caer bajo muebles" % a.mapa, flush=True)
+    else:
+        print("Metas solo por donde pasó el carro al mapear (%.1f m de recorrido)." % largo(recorrido), flush=True)
+    metas, margen, yaw_casa = elegir_metas(base, nodo.pose, a.n, a.margen, a.semilla, recorrido)
     for i, m in enumerate(metas, 1):
         puntos["auto%d" % i] = list(m)
     json.dump(puntos, open(ruta_puntos, "w"), indent=1)

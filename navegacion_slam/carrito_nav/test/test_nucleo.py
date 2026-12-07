@@ -140,6 +140,32 @@ def raycast(occ, origin, res, pose, ang, rmax=12.0):
     return out
 
 
+
+def test_zona_usa_el_recorrido_del_mapeo():
+    """La zona sale de la corrida que hizo el mapa, no de una navegación posterior (7-dic: casi sale del laboratorio)."""
+    import os
+    import tempfile
+    import time
+    from carrito_nav.zona import mascara, trayectoria_de_mapeo
+    d = tempfile.mkdtemp()
+    os.makedirs(os.path.join(d, "mapas"))
+    t_mapa = time.mktime((2026, 12, 7, 11, 56, 0, 0, 0, -1))
+    for nombre, x in (("corrida_20261207_114000", 9.0), ("corrida_20261207_115049", 1.0), ("corrida_20261207_121709", 5.0)):
+        os.makedirs(os.path.join(d, "resultados", nombre))
+        np.savetxt(os.path.join(d, "resultados", nombre, "ekf.txt"),
+                   np.column_stack([np.arange(50.0), np.full(50, x), np.linspace(0, 2, 50), np.zeros(50)]))
+    open(os.path.join(d, "mapas", "lab4.npz"), "w").close()
+    os.utime(os.path.join(d, "mapas", "lab4.npz"), (t_mapa, t_mapa))
+    xy = trayectoria_de_mapeo("lab4", d)
+    assert xy is not None and np.allclose(xy[:, 0], 1.0), "debe usar la corrida de las 11:50, la última antes de guardar"
+    assert os.path.exists(os.path.join(d, "mapas", "lab4_recorrido.txt"))
+    assert np.allclose(trayectoria_de_mapeo("lab4", d)[:, 0], 1.0)          # ya guardada
+    assert trayectoria_de_mapeo("otro", d) is None
+    m = mascara(xy, (100, 100), (0.0, -1.0), 0.05, 0.6)                        # x=1 m, y de 0 a 2 m
+    assert m[int(1.0 / 0.05), int(1.0 / 0.05)] and m[int(1.0 / 0.05), int(1.55 / 0.05)]
+    assert not m[int(1.0 / 0.05), int(1.7 / 0.05)] and not m[int(3.8 / 0.05), int(1.0 / 0.05)]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

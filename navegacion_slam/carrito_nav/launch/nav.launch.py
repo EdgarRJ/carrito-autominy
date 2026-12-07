@@ -41,7 +41,7 @@ def montar(ctx):
     if not sim["use_sim_time"]:     # carro real: hombre muerto a bordo y registro para las métricas
         nodos += [nodo("vigilante_node", "vigilante_nav", {}), nodo("registro_node", "registro_nav", res)]
     if nav:
-        nodos += [nodo("planner_node", "planner_nav", res), nodo("follower_node", "follower_nav", res)]
+        nodos += [nodo("planner_node", "planner_nav", dict(res, map_name=g["mapa"])), nodo("follower_node", "follower_nav", res)]
     if g["rviz"] == "true":
         nodos.append(Node(package="rviz2", executable="rviz2", parameters=[sim],
                           arguments=["-d", os.path.join(share, "config", "nav.rviz")]))
