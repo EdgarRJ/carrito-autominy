@@ -65,6 +65,13 @@ mando max_speed:=0.12
 ./carro.sh metas probar p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
 
 
+# ===== 6b. O AUTOMATICO: el carro elige 10 puntos, los recorre 2 veces y mide con el LiDAR =====
+# Con navegar corriendo y el carro en la marca. Corre dentro del carro (sigue aunque cambies de WiFi).
+# Alguien junto al carro todo el tiempo. ENTER en freno detiene toda la prueba.
+./carro.sh automatico
+./carro.sh automatico ver
+
+
 # ===== 7. VISTAS PARA EL VIDEO (despues de medir) =====
 # Cada una en su terminal, despues de: cd ~/Documentos/proyectos/Robótica/carrito
 # Grabar pantalla: Ctrl+Alt+Mayus+R inicia y detiene

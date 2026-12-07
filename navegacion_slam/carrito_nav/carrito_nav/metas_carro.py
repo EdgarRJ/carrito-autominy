@@ -5,6 +5,7 @@
   ros2 run carrito_nav metas_carro ir puerta             o con coordenadas del mapa:  ir 2.0 1.5 90
   ros2 run carrito_nav metas_carro probar a b c          va a cada una; pide el error medido con cinta y lo guarda
   ros2 run carrito_nav metas_carro cancelar              detiene el carro
+  ros2 run carrito_nav metas_carro auto [--n 10] [--vueltas 2]   prueba automática: elige sus puntos y mide con el LiDAR
 
 Puntos: ~/carrito_nav/mapas/puntos_<mapa>.json   Resultados: ~/carrito_nav/resultados/metas_medidas.csv
 """
@@ -106,6 +107,10 @@ class Metas(Node):
                 t_estado = time.monotonic()
                 print("   " + self.estado, flush=True)
             if self.llego is not None:
+                if not self.llego:            # ¿la canceló alguien (freno)? el seguidor lo dice en su estado
+                    self.espera(lambda: "cancelada" in self.estado, 1.0)
+                    if "cancelada" in self.estado:
+                        return "cancelada", time.monotonic() - t0
                 return ("llego" if self.llego else "abandonada"), time.monotonic() - t0
             if self.info.startswith("SIN RUTA") or self.info.startswith("sin mapa"):
                 return "sin ruta", time.monotonic() - t0
@@ -114,10 +119,15 @@ class Metas(Node):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("accion", choices=["guardar", "lista", "ir", "probar", "cancelar"])
+    ap.add_argument("accion", choices=["guardar", "lista", "ir", "probar", "cancelar", "auto"])
     ap.add_argument("resto", nargs="*")
     ap.add_argument("--mapa", default="lab3")   # el mapa bueno del 4-dic
     ap.add_argument("--limite", type=float, default=180.0, help="segundos máximos por meta")
+    ap.add_argument("--n", type=int, default=10, help="auto: cuántos puntos")
+    ap.add_argument("--vueltas", type=int, default=2, help="auto: cuántas veces se recorren")
+    ap.add_argument("--margen", type=float, default=0.75, help="auto: distancia mínima (m) de las metas a cualquier obstáculo")
+    ap.add_argument("--semilla", type=int, default=7, help="auto: otra semilla = otros puntos")
+    ap.add_argument("--sin-casa", dest="casa", action="store_false", help="auto: no regresar a la marca al final de cada vuelta")
     a, extra = ap.parse_known_args()      # números negativos: argparse los deja en 'extra'
     a.resto += extra
     ruta = os.path.expanduser("~/carrito_nav/mapas/puntos_%s.json" % a.mapa)
@@ -131,6 +141,9 @@ def main():
     try:
         if a.accion == "cancelar":
             n.parar()
+        elif a.accion == "auto":
+            from .metas_auto import correr
+            correr(n, a, puntos, ruta)
         elif a.accion == "guardar":
             if not n.espera(lambda: n.pose is not None, 10.0):
                 raise SystemExit("!! No llega /nav/odom: el carro todavía no sabe dónde está.")

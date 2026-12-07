@@ -12,6 +12,7 @@
 #   ./carro.sh slam              ventana con lo que ve ORB-SLAM3: puntos que sigue (color = distancia) y su estado
 #   ./carro.sh yolo              YOLO en la laptop sobre la cámara del carro (frena si hay una persona cerca)
 #   ./carro.sh tablero           tablero en vivo en la terminal: cuaterniones, filtro de Kalman, LiDAR, YOLO y métricas
+#   ./carro.sh automatico        prueba sola: el carro elige 10 puntos, los recorre 2 veces y mide con el LiDAR (ver | parar)
 #   ./carro.sh metas ...         guardar NOMBRE | lista | ir NOMBRE | ir X Y GRADOS | probar A B C
 #   ./carro.sh freno             botón de alto: se deja abierto y con ENTER detiene el carro
 #   ./carro.sh PARAR             lo mismo, una vez (tarda más; puede pedir contraseña)
@@ -24,7 +25,7 @@ CARRO=karr@10.10.10.2
 SSH=(ssh -o ControlMaster=auto -o ControlPath="/tmp/ssh-carro-$USER" -o ControlPersist=300 -o ConnectTimeout=10)
 ORB="$DIR/orbslam3/carro_orbslam.sh"
 MAPA="${2:-lab3}"   # lab3: el mapa bueno del 4-dic (lab quedó partido)
-[[ "$MAPA" =~ ^[A-Za-z0-9_]+$ ]] || [ "$1" = metas ] || [ "$1" = camara ] || [ "$1" = slam ] || [ "$1" = yolo ] || { echo "El nombre del mapa solo puede llevar letras, números y _"; exit 1; }
+[[ "$MAPA" =~ ^[A-Za-z0-9_]+$ ]] || [ "$1" = metas ] || [ "$1" = camara ] || [ "$1" = slam ] || [ "$1" = yolo ] || [ "$1" = automatico ] || { echo "El nombre del mapa solo puede llevar letras, números y _"; exit 1; }
 
 BASE='source /opt/ros/humble/setup.bash; source ~/autominy_ws/install/setup.bash; [ -f ~/orb_ws/install/setup.bash ] && source ~/orb_ws/install/setup.bash
 export ROS_DOMAIN_ID=88 ROS_LOCALHOST_ONLY=0 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
@@ -85,6 +86,32 @@ slam)      shift; source "$DIR/carrito_env.sh" >/dev/null
            exec python3 "$DIR/ver_camara.py" --topic /orbslam3/imagen/compressed --titulo "ORB-SLAM3" "$@" ;;
 yolo)      shift; cd "$DIR/yolo" && exec ./yolo.sh --topic /sensors/camera/color/image_raw/compressed --imgsz 320 "$@" ;;
 tablero)   interactivo "ros2 run carrito_nav tablero" ;;
+automatico)
+  shift
+  [[ "$*" =~ ^[-A-Za-z0-9_.\ ]*$ ]] || { echo "Opciones no válidas: $*"; exit 1; }
+  case "$1" in
+  ver) remoto <<'FIN'
+tail -n 30 ~/carrito_nav/auto.log 2>/dev/null || echo "Todavía no se ha corrido"
+pgrep -f "[m]etas_carro auto" >/dev/null && echo "(sigue corriendo)" || echo "(ya terminó)"
+FIN
+  ;;
+  parar) remoto <<FIN
+pkill -INT -f "[m]etas_carro auto" && echo "deteniendo la prueba automática..."; sleep 3
+$CERO
+echo "velocidad 0 enviada"
+FIN
+  ;;
+  *) remoto <<FIN
+m=\$(pgrep -fa "[n]av.launch.py modo:=navegar" | grep -o "mapa:=[A-Za-z0-9_]*" | head -1 | cut -d= -f2)
+[ -n "\$m" ] || { echo "!! No corre la navegación: primero ./carro.sh navegar lab4 (o lab3), con el carro en la marca de ese mapa"; exit 1; }
+pkill -INT -f "[m]etas_carro auto"; sleep 1
+PYTHONUNBUFFERED=1 setsid nohup env --default-signal=INT ros2 run carrito_nav metas_carro auto --mapa \$m $* > ~/carrito_nav/auto.log 2>&1 < /dev/null &
+sleep 6; tail -n 4 ~/carrito_nav/auto.log
+echo "Prueba automática corriendo EN EL CARRO con el mapa \$m. Sigue aunque cierres esto o cambies de WiFi."
+echo "Avance: ./carro.sh automatico ver     Detener: ENTER en freno, o ./carro.sh automatico parar"
+FIN
+  ;;
+  esac ;;
 metas)     shift; interactivo "ros2 run carrito_nav metas_carro $*" ;;
 PARAR|parar)
   remoto <<FIN
@@ -120,5 +147,5 @@ traer)
   "${SSH[@]}" "$CARRO" 'tar -C ~ -cf - carrito_nav orbslam3/datos' | tar -xmf - -C "$DIR/datos_carro" && find "$DIR/datos_carro" -maxdepth 3 | head -40
   ;;
 restaurar) "$DIR/mapa3d/carro_camara3d.sh" restaurar ;;
-*) sed -n 2,21p "$0"; exit 1 ;;
+*) sed -n 2,22p "$0"; exit 1 ;;
 esac

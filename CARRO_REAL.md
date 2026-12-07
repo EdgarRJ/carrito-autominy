@@ -20,6 +20,10 @@ Todo se hace desde la laptop, con `./carro.sh`. Entrega: **12 de diciembre, 7 am
    La cinta va **bajo el centro del eje trasero** (ese es el punto que el carro llama su posición).
    Probar primero `./carro.sh metas ir 1.0 0 0`: el 4-dic no movió el carro (RViz sí). Ahora espera al planner, reenvía la
    meta y dice en qué paso va. Si no se mueve, copiar lo que imprime y usar 2D Goal Pose mientras.
+   **O automático:** con `navegar` corriendo y el carro en la marca, `./carro.sh automatico` (avance: `automatico ver`). Elige 10 puntos
+   a ≥ 75 cm de obstáculos, los recorre 2 veces, regresa a la marca al final de cada vuelta (20 s quieto, para medir con cinta si se
+   quiere) y en cada punto mide dónde quedó con el LiDAR contra el mapa guardado (`resultados/metas_auto.csv`). Es una referencia
+   medida, no la cinta: decirlo así en el reporte. Probado en el simulador: 8 de 8, 2.6 cm según el LiDAR.
 4. Tomas del video (`reporte/GUION_VIDEO_Y_DEMO.md`): metas sin cortes con pantalla y carro en cuadro.
    En pantalla: `./carro.sh rviz3d` (mapa, LiDAR, ruta RRT* y, en 3D, la nube de puntos, keyframes y grafo de
    ORB-SLAM3), `./carro.sh slam` (puntos que sigue, color = distancia) y `./carro.sh yolo` (frena con personas).

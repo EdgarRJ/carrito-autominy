@@ -84,6 +84,11 @@ s = [Paragraph("Guía del laboratorio: el carrito en físico", T), Paragraph("Pr
          "Terminal A: guárdalo, y repite hasta tener 10 puntos (p1 a p10):"), co("./carro.sh metas guardar p1\n./carro.sh metas lista"),
      *ch("<b>Cierra mando</b> en C. D sigue con freno abierto. Sin YOLO: la persona junto al carro lo frenaría.", "Mide, en la terminal A. Córrelo dos veces: 20 metas."), co("./carro.sh metas probar p1 p2 p3 p4 p5 p6 p7 p8 p9 p10"),
      p("Al llegar te pide los centímetros entre la marca y el centro del eje trasero. También se guardan las fallas: <b>no borren intentos malos</b>."),
+     no("<b>Opción automática (sin mando ni cinta):</b> con navegar corriendo y el carro en la marca, <b>./carro.sh automatico</b>. El carro elige 10 puntos "
+        "a 75 cm o más de cualquier obstáculo, los recorre 2 veces y regresa a la marca al final de cada vuelta (20 s quieto: ahí sí se puede medir con cinta). "
+        "Al llegar a cada punto mide dónde quedó con el LiDAR contra el mapa guardado. Corre dentro del carro: sigue aunque la laptop cambie de WiFi. "
+        "Avance: <b>./carro.sh automatico ver</b>. Alto: ENTER en freno (detiene toda la prueba). Resultados: metas_auto.csv. "
+        "El LiDAR contra el mapa es una referencia medida, no la cinta: dígalo así en el reporte."),
      h1("6. Obstáculo sorpresa y video"), *ch("Manda una meta de 4 m o más y pon la caja a media ruta. Debe parar, retroceder y rodearla.", "Graba 3 metas <b>sin cortes</b>, con la pantalla y el carro en cuadro.",
          "Graba la pantalla: Ctrl+Alt+Mayús+R inicia y detiene.", "El guion está en reporte/GUION_VIDEO_Y_DEMO.md."),
      tb([["Comando (cada uno en su terminal)", "Qué muestra"], ["./carro.sh rviz3d", "RViz en 3D: mapa, LiDAR, ruta RRT*, nube de puntos de ORB-SLAM3, keyframes (cámaras azules), grafo de covisibilidad (verde), cierres de lazo (rojo) y lo que ve ahora"],

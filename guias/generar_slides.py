@@ -116,6 +116,12 @@ slide("5", "Guarda 10 puntos", lista("Abre la terminal C y lleva el carro a un l
 slide("5", "Mide 20 metas", p("Da <b>dos vueltas</b> a los 10 puntos, con la terminal D abierta:") + t("A", "./carro.sh metas probar p1 p2 p3 p4 p5 p6 p7 p8 p9 p10") + sale("Enter para ir a 'p1' …\nLLEGO en 35 s. El carro cree que quedó a 2 cm.\n   Error medido con cinta, en cm (Enter = no medido):")
       + chk("Vuelta 1", "Vuelta 2") + ojo("Anota también cuando falle. Un intento malo también es un dato."), fig("f_medir.svg", "Mide de la cruz al centro del eje trasero. Los números de la izquierda son un ejemplo."))
 
+slide("5", "O que lo haga solo", p("Con <code>navegar</code> corriendo y el carro en la marca:") + t("A", "./carro.sh automatico") + t("A", "./carro.sh automatico ver")
+      + lista("Elige 10 puntos lejos de paredes y muebles, y los recorre <b>2 veces</b>.", "Al final de cada vuelta regresa a la marca y espera 20 s: ahí se puede medir con cinta.",
+              "En cada punto mide dónde quedó con el <b>LiDAR contra el mapa</b>.", "Corre dentro del carro: sigue aunque la laptop cambie de WiFi."),
+      sale("[3/22] vuelta 1, auto3\n   LLEGO en 30 s · error según el LiDAR 3 cm · el filtro cree 0 cm · ORB-SLAM3 solo 3 cm\n\n===== RESUMEN: 20 de 20 metas (100 %) =====")
+      + alto("Alguien se queda junto al carro todo el tiempo. ENTER en el freno detiene toda la prueba.")
+      + ojo("El LiDAR contra el mapa es una referencia medida, no la cinta. En el reporte se dice así."), "ancha")
 slide("6", "Ponle una caja sorpresa", p("Mándalo a una meta de <b>4 m o más</b>. Cuando ya vaya andando, pon la caja a media ruta.") + chk("Se detuvo", "Retrocedió", "Rodeó la caja y llegó") + p("Espera unos 2 segundos antes de retroceder; es normal."), fig("f_caja.svg"))
 slide("6", "Las vistas para el video", p("Cada una en su terminal (todas empiezan con <code>cd</code> a la carpeta). Ábrelas <b>después</b> de las 20 metas: cargan el WiFi.")
       + tabla(("Comando", "Qué se ve"), ("<code>./carro.sh rviz3d</code>", "RViz 3D: nube de puntos de ORB-SLAM3, keyframes (azul), grafo de covisibilidad (verde), cierres de lazo (rojo), ruta RRT*"),
