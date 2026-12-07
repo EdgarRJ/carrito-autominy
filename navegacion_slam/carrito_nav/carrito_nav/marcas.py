@@ -1,11 +1,10 @@
 """Vuelta de marcas: el carro da la vuelta al laboratorio solo y se detiene en N puntos para marcar el piso.
 
-  ros2 run carrito_nav metas_carro marcas --mapa lab8 [--n 20] [--pausa 20]      (./carro.sh marcas)
+  ros2 run carrito_nav metas_carro marcas --mapa lab8 [--n 20] [--pausa 10]      (./carro.sh marcas)
 
 1. La vuelta es la misma que se hizo al mapear (la trayectoria del mapeo: por ahí se sabe que el carro cabe), repartida
    en N paradas. Cada parada se ajusta al lugar libre más cercano lejos de muros (LiDAR) y de muebles (/nav/inaccesible).
-2. En cada parada: avisa (parpadea el LED si el carro tiene un tópico de LED; además mueve las llantas a los lados dos
-   veces, sin avanzar), espera --pausa s para que se marque en el piso el CENTRO DEL EJE TRASERO y guarda dónde cree el
+2. En cada parada: avisa (mueve las llantas a los lados dos veces, sin avanzar), espera --pausa s (10) para que se marque en el piso el CENTRO DEL EJE TRASERO y guarda dónde cree el
    carro que quedó: m1..mN en puntos_<mapa>.json (lo mismo que 'metas guardar') y marcas_<mapa>.csv (filtro y LiDAR).
 3. Al final regresa a la marca de inicio.
 
@@ -13,132 +12,71 @@ Después: ./carro.sh metas probar m1 m2 ... m20 --mapa lab8 lo manda de nuevo a 
 desvió. Así el error se mide contra el piso, no contra lo que cree el carro.
 """
 import csv
-import glob
 import json
 import math
 import os
-import re
 import time
-from collections import deque
 
 import numpy as np
 
 from .grid import inflate
+from .inaccesible import trayectoria_de_mapeo
 from .metas_auto import Inaccesible, ReferenciaLidar, cargar
 
 COLUMNAS = ["fecha", "marca", "meta_x", "meta_y", "meta_yaw_deg", "resultado", "duracion_s", "filtro_x", "filtro_y",
             "filtro_yaw_deg", "lidar_x", "lidar_y", "score_lidar", "lidar_vs_filtro_m", "error_creido_m"]
 
 
-def trayectoria_de_mapeo(mapa, carpeta="~/carrito_nav"):
-    """(N, 2) x, y del carro al hacer el mapa: la corrida que empezó antes de guardarlo (a menos de 1 h). None si no."""
-    base = os.path.expanduser(carpeta)
-    npz = os.path.join(base, "mapas", mapa + ".npz")
-    if not os.path.exists(npz):
-        return None
-    t_mapa = os.path.getmtime(npz)
-    mejor = None
-    for d in sorted(glob.glob(os.path.join(base, "resultados", "corrida_*"))):
-        try:
-            t0 = time.mktime(time.strptime(os.path.basename(d)[len("corrida_"):], "%Y%m%d_%H%M%S"))
-        except ValueError:
-            continue
-        e = os.path.join(d, "ekf.txt")
-        if t0 <= t_mapa - 10 and os.path.exists(e) and os.path.getsize(e) > 0:     # un mapeo dura más de 10 s
-            mejor = (t0, e)
-    if mejor is None or t_mapa - mejor[0] > 3600:
-        return None
-    try:
-        xy = np.loadtxt(mejor[1], ndmin=2)[:, 1:3]
-    except ValueError:
-        return None
-    return xy if len(xy) >= 10 else None
-
-
-def paradas_en_vuelta(base, tray, n, prohibido=None, margen_muro=0.40, margen_capa=0.35, separacion=0.7):
-    """n paradas repartidas a lo largo de la trayectoria 'tray' (sin el primer y último metro, que son la marca de inicio),
-    cada una movida al lugar válido más cercano (libre, alcanzable, lejos de muros y muebles). Yaw = sentido de la vuelta."""
+def paradas_en_vuelta(base, tray, n, prohibido=None, radio=0.22, ventana=0.45, separacion=0.6):
+    """n paradas sobre la trayectoria del mapeo (por ahí cupo el carro), repartidas por distancia recorrida sin el primer
+    y último metro (la marca de inicio). En cada tramo se escoge el punto con más espacio libre alrededor (muros del
+    LiDAR y capa de inaccesibles); yaw = sentido en que iba el carro."""
     g, p = cargar(base)
     res, ox, oy = g.res, g.origin[0], g.origin[1]
     malo = ~g.touched | (p >= 0.5)
-    capa = prohibido(malo.shape, (ox, oy), res) if prohibido is not None else np.zeros_like(malo)
-    paso = ~inflate(malo | capa, int(math.ceil(0.27 / res)))
+    if prohibido is not None:
+        malo = malo | prohibido(malo.shape, (ox, oy), res)
+    holgura = np.zeros(malo.shape, np.float32)          # distancia aproximada (m) al obstáculo más cercano
+    for r in np.arange(0.10, 0.61, 0.05):
+        holgura[~inflate(malo, int(round(r / res)))] = r
     ny, nx = malo.shape
-    # alcanzable desde la marca (0, 0)
-    libres = np.argwhere(paso)
-    iy, ix = int(-oy / res), int(-ox / res)
-    sy, sx = libres[np.argmin((libres[:, 0] - iy) ** 2 + (libres[:, 1] - ix) ** 2)]
-    alc = np.zeros_like(paso)
-    alc[sy, sx] = True
-    q = deque([(sy, sx)])
-    while q:
-        y, x = q.popleft()
-        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            v, u = y + dy, x + dx
-            if 0 <= v < ny and 0 <= u < nx and paso[v, u] and not alc[v, u]:
-                alc[v, u] = True
-                q.append((v, u))
-    valido = alc & ~inflate(malo, int(math.ceil(margen_muro / res)))
-    if capa.any():
-        valido &= ~inflate(capa, int(math.ceil(margen_capa / res)))
-    cand = np.argwhere(valido)
-    if len(cand) == 0:
-        raise SystemExit("!! No hay lugares válidos para las paradas en este mapa")
-    cxy = np.column_stack([ox + (cand[:, 1] + 0.5) * res, oy + (cand[:, 0] + 0.5) * res])
-    # trayectoria por largo de arco
-    d = np.hypot(*np.diff(tray, axis=0).T)
+    iy = np.clip(((tray[:, 1] - oy) / res).astype(int), 0, ny - 1)
+    ix = np.clip(((tray[:, 0] - ox) / res).astype(int), 0, nx - 1)
+    h = holgura[iy, ix]
+    d = np.hypot(*np.diff(tray[:, :2], axis=0).T)
     s = np.concatenate([[0.0], np.cumsum(d)])
     L = s[-1]
     if L < 3.0:
         raise SystemExit("!! La trayectoria del mapeo mide solo %.1f m" % L)
-    paradas = []
+    paradas, s_prev = [], 0.5
     for k in range(1, n + 1):
         sk = 1.0 + (L - 2.0) * (k - 0.5) / n
-        x, y = np.interp(sk, s, tray[:, 0]), np.interp(sk, s, tray[:, 1])
-        xa, ya = np.interp(max(sk - 0.3, 0), s, tray[:, 0]), np.interp(max(sk - 0.3, 0), s, tray[:, 1])
-        xb, yb = np.interp(min(sk + 0.3, L), s, tray[:, 0]), np.interp(min(sk + 0.3, L), s, tray[:, 1])
-        dist = np.hypot(cxy[:, 0] - x, cxy[:, 1] - y)
-        if paradas:
-            dist = np.where(np.hypot(cxy[:, 0] - paradas[-1][0], cxy[:, 1] - paradas[-1][1]) < separacion, np.inf, dist)
-        i = int(np.argmin(dist))
-        if dist[i] > 0.8:
+        for v in (ventana, 2 * ventana, 3 * ventana):     # si el tramo está apretado, se busca un poco más lejos
+            idx = np.nonzero((np.abs(s - sk) <= v) & (h > radio) & (s > s_prev))[0]
+            if paradas:
+                idx = idx[np.hypot(tray[idx, 0] - paradas[-1][0], tray[idx, 1] - paradas[-1][1]) >= separacion]
+            if len(idx):
+                break
+        else:
             continue
-        paradas.append((float(cxy[i, 0]), float(cxy[i, 1]), math.atan2(yb - ya, xb - xa)))
+        i = idx[np.argmax(h[idx] - 0.2 * np.abs(s[idx] - sk))]      # más holgura, sin alejarse mucho del tramo
+        a, b = np.searchsorted(s, s[i] - 0.25), min(np.searchsorted(s, s[i] + 0.25), len(s) - 1)
+        s_prev = s[i] + 0.3
+        paradas.append((float(tray[i, 0]), float(tray[i, 1]), math.atan2(tray[b, 1] - tray[a, 1], tray[b, 0] - tray[a, 0])))
     return paradas, L
 
 
 class Senal:
-    """Aviso de 'ya puedes marcar': LED (si el carro tiene un tópico de LED/luces) y llantas a los lados dos veces."""
-    TIPOS = ("std_msgs/msg/Bool", "std_msgs/msg/Int8", "std_msgs/msg/UInt8", "std_msgs/msg/Int16", "std_msgs/msg/UInt16",
-             "std_msgs/msg/Int32", "std_msgs/msg/UInt32", "std_msgs/msg/String", "std_msgs/msg/ColorRGBA")
+    """Aviso de 'ya puedes marcar': las llantas delanteras giran a los lados (sin avanzar)."""
 
     def __init__(self, nodo):
         from autominy_msgs.msg import NormalizedSteeringCommand
         self.nodo = nodo
         self.Steer = NormalizedSteeringCommand
         self.steer = nodo.create_publisher(NormalizedSteeringCommand, "/actuators/steering_normalized", 10)
-        self.led, self.led_tipo, self.led_topic = None, None, None
-        nodo.espera(lambda: False, 1.0)
-        for nombre, tipos in nodo.get_topic_names_and_types():
-            if re.search(r"led|light|luz|lamp", nombre, re.I) and not nombre.startswith("/nav") and tipos[0] in self.TIPOS:
-                import importlib
-                mod, _, cls = tipos[0].split("/")
-                self.led_tipo = getattr(importlib.import_module(mod + ".msg"), cls)
-                self.led = nodo.create_publisher(self.led_tipo, nombre, 10)
-                self.led_topic = "%s (%s)" % (nombre, tipos[0])
-                break
 
     def describir(self):
-        return ("LED en " + self.led_topic if self.led else "sin tópico de LED en este carro") + " + llantas a los lados"
-
-    def _led(self, prendido):
-        m = self.led_tipo()
-        if hasattr(m, "data"):
-            m.data = (bool(prendido) if isinstance(m.data, bool) else ("on" if prendido else "off") if isinstance(m.data, str)
-                      else int(prendido))
-        else:                                  # ColorRGBA
-            m.r = m.g = m.b = m.a = 1.0 if prendido else 0.0
-        self.led.publish(m)
+        return "llantas a los lados"
 
     def _llantas(self, v):
         m = self.Steer()
@@ -148,14 +86,10 @@ class Senal:
 
     def avisar(self, veces=2):
         for _ in range(veces):
-            for prendido, v in ((True, 0.7), (False, -0.7)):
-                if self.led:
-                    self._led(prendido)
+            for v in (0.7, -0.7):
                 self._llantas(v)
                 self.nodo.espera(lambda: False, 0.45)
         self._llantas(0.0)
-        if self.led:
-            self._led(False)
 
 
 def marcar(nodo, a, puntos, ruta_puntos):
@@ -189,6 +123,11 @@ def marcar(nodo, a, puntos, ruta_puntos):
         casa = i > len(paradas)
         print("\n[%d/%d] %s" % (i, len(paradas) + 1, "regreso a la marca de inicio" if casa else "parada"), flush=True)
         res, dur = nodo.ir(meta, a.limite)
+        if res in ("abandonada", "sin ruta", "tiempo agotado") and not casa:
+            print("   %s: espero 5 s (¿alguien enfrente?) y lo intento otra vez" % res.upper(), flush=True)
+            nodo.espera(lambda: False, 5.0)
+            res, dur2 = nodo.ir(meta, a.limite)
+            dur += dur2
         if casa:
             print("   %s en %.0f s: vuelta terminada." % (res.upper(), dur), flush=True)
             break
@@ -224,8 +163,6 @@ def marcar(nodo, a, puntos, ruta_puntos):
         else:
             fallas += 1
             print("   %s: no se marca esta parada" % res.upper(), flush=True)
-            if res in ("abandonada", "sin ruta", "tiempo agotado"):
-                capa.marcar_falla(meta)
         nuevo = not os.path.exists(out)
         with open(out, "a", newline="") as h:
             w = csv.DictWriter(h, fieldnames=COLUMNAS)

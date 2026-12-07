@@ -14,7 +14,7 @@
 #   ./carro.sh tablero           tablero en vivo en la terminal: cuaterniones, filtro de Kalman, LiDAR, YOLO y métricas
 #   ./carro.sh monitor           al mapear: avisa en ROJO si ORB-SLAM3 se pierde, si vas rápido, y qué muebles vio YOLO
 #   ./carro.sh automatico        prueba sola: el carro elige 10 puntos, los recorre 2 veces y mide con el LiDAR (ver | parar)
-#   ./carro.sh marcas            vuelta al lab: 20 paradas de 20 s para marcar el piso; guarda m1..m20 (ver | parar)
+#   ./carro.sh marcas            vuelta al lab: 20 paradas de 10 s para marcar el piso; guarda m1..m20 (ver | parar)
 #   ./carro.sh metas ...         guardar NOMBRE | lista | ir NOMBRE | ir X Y GRADOS | probar A B C
 #   ./carro.sh freno             botón de alto: se deja abierto y con ENTER detiene el carro
 #   ./carro.sh PARAR             lo mismo, una vez (tarda más; puede pedir contraseña)

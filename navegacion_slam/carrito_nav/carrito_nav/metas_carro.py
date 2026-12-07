@@ -6,7 +6,7 @@
   ros2 run carrito_nav metas_carro probar a b c          va a cada una; pide el error medido con cinta y lo guarda
   ros2 run carrito_nav metas_carro cancelar              detiene el carro
   ros2 run carrito_nav metas_carro auto [--n 10] [--vueltas 2]   prueba automática: elige sus puntos y mide con el LiDAR
-  ros2 run carrito_nav metas_carro marcas [--n 20] [--pausa 20]  vuelta al lab con paradas para marcar el piso (m1..mN)
+  ros2 run carrito_nav metas_carro marcas [--n 20] [--pausa 10]  vuelta al lab con paradas para marcar el piso (m1..mN)
 
 Puntos: ~/carrito_nav/mapas/puntos_<mapa>.json   Resultados: ~/carrito_nav/resultados/metas_medidas.csv
 """
@@ -125,7 +125,7 @@ def main():
     ap.add_argument("--mapa", default="lab3")   # el mapa bueno del 4-dic
     ap.add_argument("--limite", type=float, default=180.0, help="segundos máximos por meta")
     ap.add_argument("--n", type=int, default=None, help="auto: cuántos puntos (10); marcas: cuántas paradas (20)")
-    ap.add_argument("--pausa", type=float, default=20.0, help="marcas: segundos detenido en cada parada")
+    ap.add_argument("--pausa", type=float, default=10.0, help="marcas: segundos detenido en cada parada")
     ap.add_argument("--vueltas", type=int, default=2, help="auto: cuántas veces se recorren")
     ap.add_argument("--margen", type=float, default=0.75, help="auto: distancia mínima (m) de las metas a cualquier obstáculo")
     ap.add_argument("--semilla", type=int, default=7, help="auto: otra semilla = otros puntos")

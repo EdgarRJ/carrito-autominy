@@ -12,7 +12,10 @@ solo unas patas (o nada), y por una puerta abierta se ve el pasillo como libre. 
 
 Se guarda en una rejilla fija de 40 x 40 m (5 cm) en el marco del mapa, así no depende del recorte del mapa publicado.
 """
+import glob
 import math
+import os
+import time
 
 import numpy as np
 
@@ -152,6 +155,26 @@ class Capa:
         self.fallas.append([float(x), float(y)])
         self.cambio += 1
 
+    def limpiar_huella(self, xy, radio=0.25):
+        """Donde estuvo el carro no hay mueble: borra la capa en un disco de 'radio' (el tamaño del carro) en cada (x, y).
+        También olvida los muebles con nombre cuyo centro cae ahí (casi siempre una persona junto al carro)."""
+        xy = np.atleast_2d(np.asarray(xy, dtype=float))[:, :2]
+        if not len(xy):
+            return 0
+        r = int(math.ceil(radio / RES))
+        dy, dx = np.mgrid[-r:r + 1, -r:r + 1]
+        k = (dx ** 2 + dy ** 2) * RES ** 2 <= radio ** 2
+        c = self.celdas((xy[:, None, :] + RES * np.column_stack([dx[k], dy[k]])[None]).reshape(-1, 2))
+        g, m = self.geo.reshape(-1), self.mue.reshape(-1)
+        n = int(np.count_nonzero((g[c] > 0) | (m[c] > 0)))
+        g[c] = np.minimum(g[c], 0.0)
+        m[c] = np.minimum(m[c], 0.0)
+        if self.objetos:
+            self.objetos = [o for o in self.objetos if np.min(np.hypot(xy[:, 0] - o[1], xy[:, 1] - o[2])) > radio]
+        if n:
+            self.cambio += 1
+        return n
+
     def borrar(self):
         self.__init__()
         self.cambio = 1
@@ -252,3 +275,35 @@ def unir(a, b):
             u.objetos.append(list(o))
     u.cambio = 1
     return u
+
+
+def trayectoria_de_mapeo(mapa, carpeta="~/carrito_nav"):
+    """(N, 3) x, y, yaw del carro al hacer el mapa: la corrida que empezó antes de guardarlo (a menos de 1 h). None si no."""
+    base = os.path.expanduser(carpeta)
+    npz = os.path.join(base, "mapas", mapa + ".npz")
+    if not os.path.exists(npz):
+        return None
+    t_mapa = os.path.getmtime(npz)
+    mejor = None
+    for d in sorted(glob.glob(os.path.join(base, "resultados", "corrida_*"))):
+        try:
+            t0 = time.mktime(time.strptime(os.path.basename(d)[len("corrida_"):], "%Y%m%d_%H%M%S"))
+        except ValueError:
+            continue
+        e = os.path.join(d, "ekf.txt")
+        if t0 <= t_mapa - 10 and os.path.exists(e) and os.path.getsize(e) > 0:     # un mapeo dura más de 10 s
+            mejor = (t0, e)
+    if mejor is None or t_mapa - mejor[0] > 3600:
+        return None
+    try:
+        a = np.loadtxt(mejor[1], ndmin=2)
+    except ValueError:
+        return None
+    if len(a) < 10 or a.shape[1] < 3:
+        return None
+    return a[:, 1:4] if a.shape[1] >= 4 else np.column_stack([a[:, 1:3], np.zeros(len(a))])
+
+
+def puntos_huella(tray, adelante=0.12):
+    """Centro del cuerpo del carro (el punto de la trayectoria es el eje trasero)."""
+    return np.column_stack([tray[:, 0] + adelante * np.cos(tray[:, 2]), tray[:, 1] + adelante * np.sin(tray[:, 2])])
