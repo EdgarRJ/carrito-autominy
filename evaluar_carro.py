@@ -10,6 +10,7 @@ Las trayectorias se comparan entre sí: cuánto se separan las ruedas solas y OR
 import argparse
 import csv
 import glob
+import math
 import os
 import time
 
@@ -164,8 +165,17 @@ def main():
     t_ini, t_fin = min(c[1][0, 0] for c in corridas), max(c[1][-1, 0] for c in corridas)
     seg = [x for x in leer_csv(os.path.join(res, "metas.csv"))
            if t_ini <= time.mktime(time.strptime(x["fecha"], "%Y-%m-%d %H:%M:%S")) <= t_fin + 5]
+    # prueba automática (./carro.sh automatico): metas elegidas por el carro y dónde quedó según el LiDAR
+    auto = [x for x in leer_csv(os.path.join(res, "metas_auto.csv"))
+            if t_ini <= time.mktime(time.strptime(x["fecha"], "%Y-%m-%d %H:%M:%S")) <= t_fin + 5]
     if med:
         ax.plot([float(x["x"]) for x in med], [float(x["y"]) for x in med], "k*", ms=8, label="Goals")
+    elif auto:
+        g = [x for x in auto if x["punto"] != "casa"]
+        ax.plot([float(x["x"]) for x in g], [float(x["y"]) for x in g], "k*", ms=8, label="Goals")
+        f = [x for x in g if x["lidar_x"]]
+        ax.plot([float(x["lidar_x"]) for x in f], [float(x["lidar_y"]) for x in f], "o", mfc="none", mec="k",
+                ms=6, label="Final pose (LiDAR vs map)")
     elif seg:
         ax.plot([float(x["meta_x"]) for x in seg], [float(x["meta_y"]) for x in seg], "k*", ms=8, label="Goals")
         ax.plot([float(x["final_x"]) for x in seg], [float(x["final_y"]) for x in seg], "o", mfc="none", mec="k",
@@ -239,6 +249,42 @@ def main():
             fig.tight_layout(), fig.savefig(os.path.join(a.salida, "real_goals.png"), dpi=170)
         else:
             out.append("  (ninguna meta tiene error medido con cinta)")
+    # ---- figura 3: prueba automática. Referencia: LiDAR contra el mapa guardado (medida, pero no es la cinta)
+    g = [x for x in auto if x["punto"] != "casa"]
+    if g:
+        ok = [x for x in g if x["resultado"] == "llego"]
+        out.append("\nPRUEBA AUTOMÁTICA: llegó a %d de %d (%s)" % (len(ok), len(g), ", ".join(
+            "%s %d" % (r, sum(x["resultado"] == r for x in g)) for r in sorted({x["resultado"] for x in g}) if r != "llego") or "sin fallas"))
+        col = lambda c, filas: np.array([float(x[c]) for x in filas if x[c] not in ("", "nan")])
+        if ok:
+            out += [resumen("error según el LiDAR contra el mapa (n=%d)" % len(col("error_lidar_m", ok)), col("error_lidar_m", ok), "m"),
+                    resumen("error que cree el filtro", col("error_creido_m", ok), "m"),
+                    resumen("|LiDAR - filtro| al llegar", col("lidar_vs_filtro_m", ok), "m"),
+                    resumen("tiempo por meta", col("duracion_s", ok), "s")]
+            if len(col("error_orb_m", ok)):
+                out.append(resumen("error según ORB-SLAM3 solo (n=%d)" % len(col("error_orb_m", ok)), col("error_orb_m", ok), "m"))
+            por = {}
+            for x in ok:
+                if x["lidar_x"]:
+                    por.setdefault(x["punto"], []).append((float(x["lidar_x"]), float(x["lidar_y"])))
+            rep_ = np.array([math.hypot(v[0][0] - v[1][0], v[0][1] - v[1][1]) for v in por.values() if len(v) >= 2])
+            if rep_.size:
+                out.append(resumen("repetibilidad: mismo punto, vuelta 1 contra 2 (n=%d)" % rep_.size, rep_, "m"))
+            fig, ax = plt.subplots(figsize=(3.5, 2.2))
+            nombres = ["%s/%s" % (x["vuelta"], x["punto"].replace("auto", "")) for x in ok]
+            v = lambda c: [100 * float(x[c]) if x[c] not in ("", "nan") else np.nan for x in ok]
+            i = np.arange(len(ok))
+            ax.bar(i - 0.27, v("error_lidar_m"), 0.27, color="#000000", label="LiDAR vs saved map")
+            ax.bar(i, v("error_creido_m"), 0.27, color="#0072B2", label="EKF estimate")
+            ax.bar(i + 0.27, v("error_orb_m"), 0.27, color="#CC79A7", label="ORB-SLAM3 estimate")
+            ax.set_xticks(i), ax.set_xticklabels(nombres, rotation=90, fontsize=5)
+            ax.set_xlabel("lap/goal", fontsize=7), ax.set_ylabel("final position error (cm)", fontsize=7)
+            ax.tick_params(axis="y", labelsize=7), ax.legend(fontsize=6), ax.grid(axis="y", alpha=.3)
+            fig.tight_layout(), fig.savefig(os.path.join(a.salida, "real_auto.png"), dpi=170)
+        casa = [x for x in auto if x["punto"] == "casa" and x["error_lidar_m"]]
+        if casa:
+            out.append("  regreso a la marca de inicio: " + ", ".join("%.1f cm" % (100 * float(x["error_lidar_m"])) for x in casa)
+                       + " según el LiDAR (si se midió con cinta, comparar aquí)")
     pl = [x for x in leer_csv(os.path.join(res, "planes.csv")) if x["ok"] in ("1", "True")
           and t_ini <= time.mktime(time.strptime(x["fecha"], "%Y-%m-%d %H:%M:%S")) <= t_fin + 5]
     if pl:
