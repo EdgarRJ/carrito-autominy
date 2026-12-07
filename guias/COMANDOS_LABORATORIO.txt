@@ -92,6 +92,26 @@ nmcli con up wls-Robotica
 python3 evaluar_carro.py --mapa lab3 --corridas 121929 123947 131506 20261207
 
 
+# ===== MAPA NUEVO CON YOLO (lab8) Y NAVEGACION (lo del miercoles) =====
+# TERMINAL A. Carro con pila, en la marca, quieto.
+./carro.sh subir
+./carro.sh mapear lab8
+# Otras terminales (cd ~/Documentos/proyectos/Robótica/carrito en cada una):
+#   ./carro.sh monitor              <- ROJO = soltar el mando y regresar despacio por donde venias
+#   ./carro.sh yolo                 <- reconoce sillas y escritorios: aparecen con nombre en RViz
+#   ./carro.sh rviz                 <- puerta abierta: "Publish Point" en cada orilla = pared virtual
+#   mando max_speed:=0.12           <- DESPACIO (por defecto es 0.3: con eso se partio lab7)
+# Al terminar la vuelta, de regreso en la marca. Debe decir "un solo mapa, bien" (si no: mapear lab9)
+./carro.sh terminar
+# Navegar: Ctrl+C en mando. Carro en la marca.
+./carro.sh navegar lab8
+./carro.sh estado
+./carro.sh freno                    <- en su terminal: ENTER = alto
+./carro.sh automatico               <- o metas con "2D Goal Pose" en RViz
+./carro.sh automatico ver
+# Al final: ./carro.sh terminar ; ./carro.sh traer
+
+
 # ===== SI HUBO QUE HACER UN MAPA NUEVO (lab4) ===== TERMINAL A
 ./carro.sh navegar lab4
 ./carro.sh metas guardar p1 --mapa lab4

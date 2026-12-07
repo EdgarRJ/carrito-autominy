@@ -12,6 +12,7 @@
 #   ./carro.sh slam              ventana con lo que ve ORB-SLAM3: puntos que sigue (color = distancia) y su estado
 #   ./carro.sh yolo              YOLO en la laptop sobre la cámara del carro (frena si hay una persona cerca)
 #   ./carro.sh tablero           tablero en vivo en la terminal: cuaterniones, filtro de Kalman, LiDAR, YOLO y métricas
+#   ./carro.sh monitor           al mapear: avisa en ROJO si ORB-SLAM3 se pierde, si vas rápido, y qué muebles vio YOLO
 #   ./carro.sh automatico        prueba sola: el carro elige 10 puntos, los recorre 2 veces y mide con el LiDAR (ver | parar)
 #   ./carro.sh metas ...         guardar NOMBRE | lista | ir NOMBRE | ir X Y GRADOS | probar A B C
 #   ./carro.sh freno             botón de alto: se deja abierto y con ENTER detiene el carro
@@ -82,6 +83,7 @@ rviz|rviz3d) [ "$1" = rviz3d ] && cfg=nav_slam3d || cfg=nav_carro
            source "$DIR/carrito_env.sh" >/dev/null; ros2 daemon stop >/dev/null 2>&1; exec ros2 run rviz2 rviz2 -d "$DIR/navegacion_slam/carrito_nav/config/$cfg.rviz" ;;
 freno)     source "$DIR/carrito_env.sh" >/dev/null; exec ros2 run carrito_nav freno ;;
 camara)    shift; source "$DIR/carrito_env.sh" >/dev/null; exec python3 "$DIR/ver_camara.py" "$@" ;;
+monitor)   source "$DIR/carrito_env.sh" >/dev/null; cd "$DIR/navegacion_slam/carrito_nav" && exec python3 -m carrito_nav.monitor_mapeo ;;
 slam)      shift; source "$DIR/carrito_env.sh" >/dev/null
            exec python3 "$DIR/ver_camara.py" --topic /orbslam3/imagen/compressed --titulo "ORB-SLAM3" "$@" ;;
 yolo)      shift; cd "$DIR/yolo" && exec ./yolo.sh --topic /sensors/camera/color/image_raw/compressed --imgsz 320 "$@" ;;
@@ -147,5 +149,5 @@ traer)
   "${SSH[@]}" "$CARRO" 'tar -C ~ -cf - carrito_nav orbslam3/datos' | tar -xmf - -C "$DIR/datos_carro" && find "$DIR/datos_carro" -maxdepth 3 | head -40
   ;;
 restaurar) "$DIR/mapa3d/carro_camara3d.sh" restaurar ;;
-*) sed -n 2,22p "$0"; exit 1 ;;
+*) sed -n 2,23p "$0"; exit 1 ;;
 esac
