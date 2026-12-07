@@ -1,6 +1,6 @@
 # Del Gazebo al carro real: pasos del laboratorio
 
-Estado al 4 de diciembre de 2026. **El carro ya navegó solo: 4 de 4 metas.** El mapa bueno es **`lab3`**.
+Estado al 7 de diciembre de 2026. **El carro ya navegó solo (4-dic): 4 de 4 metas.** El mapa bueno es **`lab3`**.
 Todo se hace desde la laptop, con `./carro.sh`. Entrega: **12 de diciembre, 7 am** (reporte y video) y demo.
 
 ## Lunes 7-dic: qué sigue
@@ -12,18 +12,23 @@ Todo se hace desde la laptop, con `./carro.sh`. Entrega: **12 de diciembre, 7 am
 >   La cinta dirá cuál de los dos acertaba. Medir con cuidado: es el resultado central del reporte.
 > - La entrega es el **martes**: si es a las 7 am, las 20 metas tienen que quedar el **lunes**.
 
-1. `nmcli con up carrito`, `ros2 daemon stop` y **`./carro.sh subir`** (7 líneas OK). Trae dos cosas que el carro
-   todavía no tiene: la vista de ORB-SLAM3 (`./carro.sh slam`) y el arreglo del mapa movido medio cuadro.
-   Si `subir` da un error de compilación, no sigas: ORB-SLAM3 no arranca hasta arreglarlo.
+1. `nmcli con up carrito`, `ros2 daemon stop` y **`./carro.sh subir`** (7 líneas OK). Trae lo que el carro todavía no
+   tiene: las vistas de ORB-SLAM3 (`slam`, `rviz3d`), el `tablero`, el arreglo del mapa movido medio cuadro y `metas` con
+   `error_orb_m` y reenvío. Si sale `!!!! … NO COMPILÓ`, el carro se queda con la versión anterior (funciona): seguir.
 2. Carro en la marca de `lab3`: `./carro.sh navegar lab3` y `estado` hasta `ORB OK` y LiDAR ≥ 0.7.
 3. **Lo que falta para el reporte: 10 puntos con cinta y 20 metas medidas** (Sesión 2, pasos 4 y 5).
    La cinta va **bajo el centro del eje trasero** (ese es el punto que el carro llama su posición).
-   Probar primero `./carro.sh metas ir 1.0 0 0`: el 4-dic "no lo reconoció" y no quedó el mensaje. Si falla, copiar el error.
+   Probar primero `./carro.sh metas ir 1.0 0 0`: el 4-dic no movió el carro (RViz sí). Ahora espera al planner, reenvía la
+   meta y dice en qué paso va. Si no se mueve, copiar lo que imprime y usar 2D Goal Pose mientras.
 4. Tomas del video (`reporte/GUION_VIDEO_Y_DEMO.md`): metas sin cortes con pantalla y carro en cuadro.
-   En pantalla: RViz (mapa, LiDAR, ruta RRT*) y `./carro.sh slam` (puntos que sigue ORB-SLAM3).
+   En pantalla: `./carro.sh rviz3d` (mapa, LiDAR, ruta RRT* y, en 3D, la nube de puntos, keyframes y grafo de
+   ORB-SLAM3), `./carro.sh slam` (puntos que sigue, color = distancia) y `./carro.sh yolo` (frena con personas).
+   `./carro.sh tablero` (otra terminal): pose de ORB-SLAM3 y del filtro con sus cuaterniones y ángulos, incertidumbre σ,
+   prueba χ² de cada corrección, deriva de las ruedas, cámara (TF compuestas con cuaterniones), LiDAR, YOLO y error por meta.
+   Durante las 20 metas medidas basta `./carro.sh rviz` (menos carga en la WiFi) y sin YOLO (la persona junto al carro lo frena).
    Grabar pantalla en Ubuntu: Ctrl+Alt+Mayús+R (inicia y detiene).
 5. Al final: `terminar`, `traer`, `restaurar` y
-   `python3 evaluar_carro.py --mapa lab3 --corridas 121929 123947 131506 <corridas del lunes>`.
+   `python3 evaluar_carro.py --mapa lab3 --corridas 121929 123947 131506 20261207`.
 
 ## Resultados del 4-dic (copia en `reporte/datos/carro_4dic.tar.gz`)
 
@@ -38,6 +43,11 @@ Todo se hace desde la laptop, con `./carro.sh`. Entrega: **12 de diciembre, 7 am
 | Relocalización | 12:45: cargaron el carro de vuelta a la marca; ORB-SLAM3 se ubicó y el LiDAR lo confirmó |
 | Sin medir todavía | Error con cinta (no se corrió `metas probar`) |
 | Cámara en la laptop | `./carro.sh camara`: llega a ~7 cuadros/s por el WiFi |
+
+Lo que se cambió el 7-dic (requiere `subir`): `./carro.sh slam` muestra todos los puntos ORB y los que sigue con color por
+distancia; ORB-SLAM3 publica su nube de puntos y su grafo (`./carro.sh rviz3d`); `./carro.sh tablero` (cuaterniones, Kalman,
+métricas); `./carro.sh yolo` (320 px, 15 img/s en la laptop); `metas` espera al planner y reenvía la meta; `subir` regresa la
+versión anterior si algo no compila.
 
 Lo que se cambió el 4-dic: `estado` y `terminar` avisan si ORB-SLAM3 partió el mapa; `navegar`, `metas` y
 `evaluar_carro.py` usan `lab3` si no se da nombre; `mapear` exige nombre (para no pisar `lab3`);
@@ -120,6 +130,7 @@ Si al manejar pasa de 66 seguido, baja `orb_features` a 1000 en `orbslam3/ros2/o
 | `EKF esperando`, `ORB perdido` o `El carro no sabe dónde está` | ORB-SLAM3 no se ubica. Lleva el carro a un lugar bien mapeado, viendo hacia donde se vio al mapear |
 | `el LiDAR no cuadra` | ORB-SLAM3 se equivocó de lugar y el LiDAR lo frenó. Mueve el carro un poco |
 | `SIN RUTA` | La meta está sin explorar o a menos de 25 cm de un obstáculo |
+| `metas ir`/`probar` no mueve el carro (RViz sí) | Desde el 7-dic `metas` espera, reenvía la meta hasta 3 veces y dice en qué paso se quedó (sin `/nav/odom`, nadie escucha `/goal_pose`, el planner no contesta). Copia ese mensaje; mientras, 2D Goal Pose en RViz |
 | `¡OTRO NODO manda velocidad!` | Cierra `mando` |
 | No retrocede | Falta `./carro.sh calibrar` |
 | Se va al lado contrario | Repite la calibración |

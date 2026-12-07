@@ -93,6 +93,9 @@ def modo_ros(args):
             self.pub = self.create_publisher(CompressedImage, "/yolo/image/compressed", 1)
             self.pub_persona = self.create_publisher(Bool, "/yolo/persona", 10)
             self.ultimo = None      # se procesa sólo el frame más reciente
+            self.t_ultimo = time.monotonic()
+            self.fps = 0.0
+            self.create_timer(3.0, self.revisar)
             self.salir = False
             self.sub = None
             self.topic = args.topic
@@ -120,12 +123,19 @@ def modo_ros(args):
                                        throttle_duration_sec=5.0)
 
         def suscribir(self, topic):
+            self.topic = topic
             tipo = CompressedImage if topic.endswith("compressed") else Image
             self.get_logger().info(f"Suscrito a {topic} ({tipo.__name__})")
             self.sub = self.create_subscription(tipo, topic, self.cb, qos_profile_sensor_data)
 
         def cb(self, msg):
             self.ultimo = msg
+
+        def revisar(self):
+            if self.sub is not None and time.monotonic() - self.t_ultimo > 5.0:
+                self.get_logger().warn("No llegan imágenes de %s desde hace %.0f s (¿'./carro.sh navegar' corriendo? "
+                                       "¿WiFi carrito? ¿muchas ventanas de cámara abiertas?)"
+                                       % (self.topic or "la cámara", time.monotonic() - self.t_ultimo))
 
         def procesar(self):
             msg, self.ultimo = self.ultimo, None
@@ -134,7 +144,13 @@ def modo_ros(args):
             frame = decodificar(msg)
             if frame is None:
                 return
+            ahora = time.monotonic()
+            self.fps = 0.8 * self.fps + 0.2 / max(ahora - self.t_ultimo, 1e-3)
+            self.t_ultimo = ahora
+            t0 = time.monotonic()
             out, res = self.det(frame)
+            cv2.putText(out, "%.1f img/s  YOLO %.0f ms" % (self.fps, 1000 * (time.monotonic() - t0)),
+                        (10, out.shape[0] - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 1, cv2.LINE_AA)
             cerca = persona_cerca(res, frame.shape[0], frame.shape[1], args.persona_alto)
             self.pub_persona.publish(Bool(data=cerca))
             if cerca:
@@ -169,7 +185,12 @@ def modo_ros(args):
     try:
         while rclpy.ok() and not node.salir:
             rclpy.spin_once(node, timeout_sec=0.01)
-            node.procesar()
+            try:
+                node.procesar()
+            except Exception:
+                if rclpy.ok():
+                    raise
+                break       # Ctrl+C a media imagen: ROS ya se cerró
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:

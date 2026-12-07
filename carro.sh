@@ -7,8 +7,11 @@
 #   ./carro.sh mapear NOMBRE     empieza un mapa nuevo (pide nombre: no se pisa lab3); se maneja con 'mando' desde otra terminal
 #   ./carro.sh navegar [mapa]    carga el mapa y espera metas (cerrar antes 'mando')
 #   ./carro.sh rviz              ver el mapa y mandar metas con "2D Goal Pose"
+#   ./carro.sh rviz3d            lo mismo en 3D, con la nube de puntos, keyframes y grafo de ORB-SLAM3 (para el video)
 #   ./carro.sh camara            ventana con la cámara del carro en vivo (q = cerrar, f = pantalla completa)
-#   ./carro.sh slam              ventana con lo que ve ORB-SLAM3: puntos que sigue (verde) y su estado
+#   ./carro.sh slam              ventana con lo que ve ORB-SLAM3: puntos que sigue (color = distancia) y su estado
+#   ./carro.sh yolo              YOLO en la laptop sobre la cámara del carro (frena si hay una persona cerca)
+#   ./carro.sh tablero           tablero en vivo en la terminal: cuaterniones, filtro de Kalman, LiDAR, YOLO y métricas
 #   ./carro.sh metas ...         guardar NOMBRE | lista | ir NOMBRE | ir X Y GRADOS | probar A B C
 #   ./carro.sh freno             botón de alto: se deja abierto y con ENTER detiene el carro
 #   ./carro.sh PARAR             lo mismo, una vez (tarda más; puede pedir contraseña)
@@ -21,7 +24,7 @@ CARRO=karr@10.10.10.2
 SSH=(ssh -o ControlMaster=auto -o ControlPath="/tmp/ssh-carro-$USER" -o ControlPersist=300 -o ConnectTimeout=10)
 ORB="$DIR/orbslam3/carro_orbslam.sh"
 MAPA="${2:-lab3}"   # lab3: el mapa bueno del 4-dic (lab quedó partido)
-[[ "$MAPA" =~ ^[A-Za-z0-9_]+$ ]] || [ "$1" = metas ] || [ "$1" = camara ] || [ "$1" = slam ] || { echo "El nombre del mapa solo puede llevar letras, números y _"; exit 1; }
+[[ "$MAPA" =~ ^[A-Za-z0-9_]+$ ]] || [ "$1" = metas ] || [ "$1" = camara ] || [ "$1" = slam ] || [ "$1" = yolo ] || { echo "El nombre del mapa solo puede llevar letras, números y _"; exit 1; }
 
 BASE='source /opt/ros/humble/setup.bash; source ~/autominy_ws/install/setup.bash; [ -f ~/orb_ws/install/setup.bash ] && source ~/orb_ws/install/setup.bash
 export ROS_DOMAIN_ID=88 ROS_LOCALHOST_ONLY=0 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
@@ -53,8 +56,15 @@ subir)
     "set -e; mkdir -p ~/orb_ws/src ~/orb_ws/respaldos/$F; cd ~/orb_ws/src; for p in orbslam3_ros2 carrito_nav; do [ -e \$p ] && mv \$p ~/orb_ws/respaldos/$F/ || true; done
      touch ~/orb_ws/respaldos/COLCON_IGNORE; tar -xmf - ; ls" || exit 1
   remoto <<'FIN'
-cd ~/orb_ws && rm -rf build/orbslam3_ros2 install/orbslam3_ros2 build/carrito_nav install/carrito_nav
+cd ~/orb_ws && rm -rf build/orbslam3_ros2 build/carrito_nav respaldos/install_previo && mkdir -p respaldos/install_previo
+for p in orbslam3_ros2 carrito_nav; do [ -d install/$p ] && mv install/$p respaldos/install_previo/; done
 colcon build --packages-select orbslam3_ros2 carrito_nav --cmake-args -DCMAKE_BUILD_TYPE=Release 2>&1 | tail -15
+# Si algo no compiló, regresa lo que ya funcionaba: el carro nunca se queda sin ORB-SLAM3 ni navegación
+for f in orbslam3_ros2/lib/orbslam3_ros2/rgbd_node carrito_nav/share/carrito_nav/package.xml; do
+  p=${f%%/*}; [ -f install/$f ] && continue
+  rm -rf install/$p; mv respaldos/install_previo/$p install/ 2>/dev/null
+  echo "!!!! $p NO COMPILÓ: se dejó la versión anterior (sí funciona). Copia el error de arriba."
+done
 echo "== pruebas sin ROS"; python3 ~/orb_ws/src/carrito_nav/test/test_nucleo.py 2>&1 | grep -E "^OK|Error|assert" ; ls ~/orb_ws/install
 FIN
   ;;
@@ -67,11 +77,14 @@ calibrar)  interactivo 'ros2 run carrito_nav calibrar' ;;
 mapear)    [ -n "$2" ] || { echo "Ponle nombre al mapa nuevo, p. ej.: ./carro.sh mapear lab4  (lab3 es el bueno)"; exit 1; }
            "$ORB" mapear "$MAPA" && lanzar_nav mapear && echo "Ahora maneja con 'mando'. Al acabar: ./carro.sh terminar" ;;
 navegar)   "$ORB" localizar "$MAPA" && lanzar_nav navegar && echo "Cierra 'mando'. Mueve un poco el carro a mano si no se ubica (./carro.sh estado)" ;;
-rviz)      source "$DIR/carrito_env.sh" >/dev/null; ros2 daemon stop >/dev/null 2>&1; exec ros2 run rviz2 rviz2 -d "$DIR/navegacion_slam/carrito_nav/config/nav_carro.rviz" ;;
+rviz|rviz3d) [ "$1" = rviz3d ] && cfg=nav_slam3d || cfg=nav_carro
+           source "$DIR/carrito_env.sh" >/dev/null; ros2 daemon stop >/dev/null 2>&1; exec ros2 run rviz2 rviz2 -d "$DIR/navegacion_slam/carrito_nav/config/$cfg.rviz" ;;
 freno)     source "$DIR/carrito_env.sh" >/dev/null; exec ros2 run carrito_nav freno ;;
 camara)    shift; source "$DIR/carrito_env.sh" >/dev/null; exec python3 "$DIR/ver_camara.py" "$@" ;;
 slam)      shift; source "$DIR/carrito_env.sh" >/dev/null
            exec python3 "$DIR/ver_camara.py" --topic /orbslam3/imagen/compressed --titulo "ORB-SLAM3" "$@" ;;
+yolo)      shift; cd "$DIR/yolo" && exec ./yolo.sh --topic /sensors/camera/color/image_raw/compressed --imgsz 320 "$@" ;;
+tablero)   interactivo "ros2 run carrito_nav tablero" ;;
 metas)     shift; interactivo "ros2 run carrito_nav metas_carro $*" ;;
 PARAR|parar)
   remoto <<FIN
@@ -107,5 +120,5 @@ traer)
   "${SSH[@]}" "$CARRO" 'tar -C ~ -cf - carrito_nav orbslam3/datos' | tar -xmf - -C "$DIR/datos_carro" && find "$DIR/datos_carro" -maxdepth 3 | head -40
   ;;
 restaurar) "$DIR/mapa3d/carro_camara3d.sh" restaurar ;;
-*) sed -n 2,18p "$0"; exit 1 ;;
+*) sed -n 2,21p "$0"; exit 1 ;;
 esac

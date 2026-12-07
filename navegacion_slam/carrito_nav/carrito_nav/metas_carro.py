@@ -72,28 +72,45 @@ class Metas(Node):
 
     def ir(self, meta, limite):
         """Manda la meta y espera. Devuelve (resultado, segundos)."""
-        if not self.espera(lambda: self.pose is not None and self.pub.get_subscription_count() > 0, 10.0):
-            print("!! El carro no sabe dónde está, o no corre la navegación (modo navegar).")
+        if not self.espera(lambda: self.pose is not None, 10.0):
+            print("!! No llega /nav/odom: el carro no sabe dónde está, o no corre la navegación (./carro.sh navegar).")
             return "sin navegacion", 0.0
+        if not self.espera(lambda: self.pub.get_subscription_count() > 0, 10.0):
+            print("!! Nadie escucha /goal_pose: no corre el planner (./carro.sh navegar).")
+            return "sin navegacion", 0.0
+        # El planner también tiene que descubrir este publicador; si se publica al instante, la meta se puede perder.
+        self.espera(lambda: False, 1.0)
         m = PoseStamped()
         m.header.frame_id = "orb_map"
-        m.header.stamp = self.get_clock().now().to_msg()
         m.pose.position.x, m.pose.position.y = float(meta[0]), float(meta[1])
         set_quat(m.pose.orientation, meta[2])
-        self.llego, self.info, t0, dicho = None, "", time.monotonic(), ""
-        self.pub.publish(m)
+        print("Meta (%.2f, %.2f, %.0f°). El carro está en (%.2f, %.2f, %.0f°)." % (
+            meta[0], meta[1], math.degrees(meta[2]), self.pose[0], self.pose[1], math.degrees(self.pose[2])), flush=True)
+        self.llego, self.info, t0, dicho, envios, t_envio, t_estado = None, "", time.monotonic(), "", 0, -99.0, 0.0
         while time.monotonic() - t0 < limite:
+            # se reenvía hasta que el planner conteste (Plan / SIN RUTA); suele tardar 1.5 s
+            if not self.info and time.monotonic() - t_envio > 6.0:
+                if envios == 3:
+                    print("!! El planner no contestó a 3 envíos. Revisa ./carro.sh estado; mientras, usa 2D Goal Pose en RViz.")
+                    return "sin respuesta", time.monotonic() - t0
+                if envios:
+                    print("   (el planner no contestó; reenvío la meta)", flush=True)
+                m.header.stamp = self.get_clock().now().to_msg()
+                self.pub.publish(m)
+                envios, t_envio = envios + 1, time.monotonic()
             rclpy.spin_once(self, timeout_sec=0.05)
             if self.info and self.info != dicho:
                 dicho = self.info
-                print("   " + dicho)
+                print("   " + dicho, flush=True)
+            if self.estado and time.monotonic() - t_estado > 4.0:
+                t_estado = time.monotonic()
+                print("   " + self.estado, flush=True)
             if self.llego is not None:
                 return ("llego" if self.llego else "abandonada"), time.monotonic() - t0
             if self.info.startswith("SIN RUTA") or self.info.startswith("sin mapa"):
                 return "sin ruta", time.monotonic() - t0
         self.parar()
         return "tiempo agotado", time.monotonic() - t0
-
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

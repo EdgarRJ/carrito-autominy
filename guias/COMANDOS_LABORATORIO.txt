@@ -1,12 +1,16 @@
-# COMANDOS DEL LABORATORIO. Copia solo las lineas que NO empiezan con #
+# COMANDOS DEL LABORATORIO (actualizado el 7-dic). Copia solo las lineas que NO empiezan con #
 # Pega una linea a la vez y espera a que termine.
 # Contrasena del carro: robotrobot
 #
-# SIEMPRE LAS MISMAS 4 TERMINALES
+# ESTADO: el 4-dic el carro navego solo (4 de 4 metas) con el mapa lab3.
+# Calibracion y mapa YA ESTAN HECHOS. Hoy: subir, 20 metas medidas y video.
+#
+# TERMINALES
 #   A = comandos
 #   B = RViz, el mapa en pantalla     queda ocupada
 #   C = mando de PS5                  queda ocupada
 #   D = boton de alto                 queda ocupada
+#   E, F... = vistas del video (slam, tablero, yolo), opcionales
 
 
 # ===== 0. CONECTARSE (te quedas sin internet) ===== TERMINAL A
@@ -15,40 +19,25 @@ ros2 daemon stop
 cd ~/Documentos/proyectos/Robótica/carrito
 
 # ===== 1. ACTUALIZAR EL CARRO (obligatorio) ===== TERMINAL A
-# Deben salir 7 lineas que empiezan con OK
+# Deben salir 7 lineas que empiezan con OK.
+# Si sale "!!!! ... NO COMPILO", se quedo la version anterior (funciona): sigue.
 ./carro.sh subir
 
-# ===== 2. CALIBRAR, RUEDAS EN EL AIRE ===== TERMINAL A
-./carro.sh calibrar
+# ===== 2. CALIBRAR (YA HECHO: solo si no retrocede) ===== TERMINAL A
+# ./carro.sh calibrar
 
-
-# ===== 3. MAPEAR =====
-# TERMINAL A. Repite estado hasta que diga ORB OK
-./carro.sh mapear lab
-./carro.sh estado
-
-# TERMINAL B
-cd ~/Documentos/proyectos/Robótica/carrito
-./carro.sh rviz
-
-# TERMINAL C. Se maneja con L1 y R2
-mando max_speed:=0.12
-
-# De regreso en la marca. TERMINAL A: anota la pose
-./carro.sh estado
-
-# TERMINAL C: Ctrl+C para cerrar mando. Luego TERMINAL A
-# Debe decir: mapa guardado   y   ORB-SLAM3 detenido
-./carro.sh terminar
-./carro.sh traer
+# ===== 3. MAPEAR (YA HECHO: lab3. Solo si movieron muebles) =====
+# ./carro.sh mapear lab4          <- siempre con nombre nuevo; lab3 no se pisa
+# ./carro.sh estado               <- si dice "SE PERDIO Y EMPEZO OTRO MAPA", repetir con otro nombre
+# ./carro.sh terminar             <- debe decir "un solo mapa, bien"
 
 
 # ===== 4. NAVEGAR, CON MANDO CERRADO =====
-# TERMINAL A. Repite estado hasta ver ORB OK y LiDAR de 0.7 o mas
+# TERMINAL A. Carro en la marca. Repite estado hasta ver ORB OK y LiDAR de 0.7 o mas
 ./carro.sh navegar lab3
 ./carro.sh estado
 
-# TERMINAL B, si cerraste RViz
+# TERMINAL B
 cd ~/Documentos/proyectos/Robótica/carrito
 ./carro.sh rviz
 
@@ -57,32 +46,44 @@ cd ~/Documentos/proyectos/Robótica/carrito
 cd ~/Documentos/proyectos/Robótica/carrito
 ./carro.sh freno
 
+# TERMINAL A: primera meta desde la terminal (1 m al frente). Debe terminar en "LLEGO".
+# Si no se mueve: copia lo que imprime y usa 2D Goal Pose en RViz.
+./carro.sh metas ir 1.0 0 0
+
 
 # ===== 5. GUARDAR 10 PUNTOS =====
-# TERMINAL C: lleva el carro a cada punto
+# TERMINAL C: lleva el carro a cada punto. Cinta bajo el CENTRO DEL EJE TRASERO
 mando max_speed:=0.12
 
 # TERMINAL A: guarda en cada punto, cambiando el numero de p1 a p10
 ./carro.sh metas guardar p1
 ./carro.sh metas lista
 
-# ===== 6. MEDIR 20 METAS =====
+# ===== 6. MEDIR 20 METAS (sin YOLO: la persona junto al carro lo frenaria) =====
 # TERMINAL C: Ctrl+C para cerrar mando. TERMINAL D sigue abierta
 # TERMINAL A. Correrlo dos veces = 20 metas
 ./carro.sh metas probar p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
 
 
-# ===== 7. GUARDAR Y SALIR ===== TERMINAL A
+# ===== 7. VISTAS PARA EL VIDEO (despues de medir) =====
+# Cada una en su terminal, despues de: cd ~/Documentos/proyectos/Robótica/carrito
+# Grabar pantalla: Ctrl+Alt+Mayus+R inicia y detiene
+./carro.sh rviz3d
+./carro.sh slam
+./carro.sh tablero
+./carro.sh yolo
+
+
+# ===== 8. GUARDAR Y SALIR ===== TERMINAL A
 ./carro.sh terminar
 ./carro.sh traer
 ./carro.sh restaurar
-python3 evaluar_carro.py --mapa lab3
 nmcli con up wls-Robotica
+python3 evaluar_carro.py --mapa lab3 --corridas 121929 123947 131506 20261207
 
 
-# ===== SI EL MAPA SE LLAMA lab2 ===== TERMINAL A
-./carro.sh mapear lab2
-./carro.sh navegar lab2
-./carro.sh metas guardar p1 --mapa lab2
-./carro.sh metas probar p1 p2 p3 --mapa lab2
-python3 evaluar_carro.py --mapa lab2
+# ===== SI HUBO QUE HACER UN MAPA NUEVO (lab4) ===== TERMINAL A
+./carro.sh navegar lab4
+./carro.sh metas guardar p1 --mapa lab4
+./carro.sh metas probar p1 p2 p3 --mapa lab4
+python3 evaluar_carro.py --mapa lab4 --corridas 20261207

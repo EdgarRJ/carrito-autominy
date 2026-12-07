@@ -19,6 +19,7 @@ find_package(std_srvs REQUIRED)
 find_package(cv_bridge REQUIRED)
 find_package(message_filters REQUIRED)
 find_package(tf2_ros REQUIRED)
+find_package(visualization_msgs REQUIRED)
 find_package(OpenCV 4 REQUIRED)
 find_package(Eigen3 REQUIRED)
 
@@ -42,7 +43,7 @@ target_link_libraries(rgbd_node
 # (libpango_display -> libpango_windowing). Sin esto: "libpango_windowing.so: cannot open shared object".
 target_link_options(rgbd_node PRIVATE "-Wl,--disable-new-dtags")
 ament_target_dependencies(rgbd_node rclcpp sensor_msgs nav_msgs geometry_msgs std_msgs std_srvs
-  cv_bridge message_filters tf2_ros)
+  cv_bridge message_filters tf2_ros visualization_msgs)
 set_target_properties(rgbd_node PROPERTIES
   BUILD_WITH_INSTALL_RPATH TRUE
   INSTALL_RPATH "${ORB_SLAM3_DIR}/lib;${ORB_SLAM3_DIR}/Thirdparty/DBoW2/lib;${ORB_SLAM3_DIR}/Thirdparty/g2o/lib;${ORBSLAM3_LOCAL}/lib")

@@ -30,6 +30,7 @@ setup(
             "calibrar = carrito_nav.calibrar:main",
             "metas_carro = carrito_nav.metas_carro:main",
             "freno = carrito_nav.freno:main",
+            "tablero = carrito_nav.tablero:main",
         ],
     },
 )
