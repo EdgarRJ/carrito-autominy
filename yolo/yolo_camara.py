@@ -10,9 +10,11 @@ Uso:
 Muestra una ventana con las detecciones ('q' para salir) y publica
 la imagen anotada en /yolo/image/compressed (verla con: camara).
 También publica /yolo/persona (Bool): hay una persona CERCA y al frente. Con eso el seguidor detiene el carro.
+Y /yolo/detecciones (String JSON con la hora de la imagen): inaccesible_node pone los muebles en el mapa.
 """
 import argparse
 import os
+import json
 import time
 from pathlib import Path
 
@@ -84,7 +86,7 @@ def modo_ros(args):
     from rclpy.node import Node
     from rclpy.qos import qos_profile_sensor_data
     from sensor_msgs.msg import CompressedImage, Image
-    from std_msgs.msg import Bool
+    from std_msgs.msg import Bool, String
 
     class YoloNode(Node):
         def __init__(self):
@@ -92,6 +94,8 @@ def modo_ros(args):
             self.det = Detector(args)
             self.pub = self.create_publisher(CompressedImage, "/yolo/image/compressed", 1)
             self.pub_persona = self.create_publisher(Bool, "/yolo/persona", 10)
+            # todo lo detectado, con la hora de la imagen: inaccesible_node lo ubica en el mapa con la profundidad
+            self.pub_det = self.create_publisher(String, "/yolo/detecciones", 10)
             self.ultimo = None      # se procesa sólo el frame más reciente
             self.t_ultimo = time.monotonic()
             self.fps = 0.0
@@ -151,6 +155,10 @@ def modo_ros(args):
             out, res = self.det(frame)
             cv2.putText(out, "%.1f img/s  YOLO %.0f ms" % (self.fps, 1000 * (time.monotonic() - t0)),
                         (10, out.shape[0] - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 1, cv2.LINE_AA)
+            dets = [[res.names[int(b.cls[0])], round(float(b.conf[0]), 3)] + [round(v, 1) for v in b.xyxy[0].tolist()]
+                    for b in res.boxes]
+            self.pub_det.publish(String(data=json.dumps({
+                "t": msg.header.stamp.sec + 1e-9 * msg.header.stamp.nanosec, "w": frame.shape[1], "h": frame.shape[0], "d": dets})))
             cerca = persona_cerca(res, frame.shape[0], frame.shape[1], args.persona_alto)
             self.pub_persona.publish(Bool(data=cerca))
             if cerca:

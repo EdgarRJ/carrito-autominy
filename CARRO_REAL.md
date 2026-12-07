@@ -25,11 +25,26 @@ Todo se hace desde la laptop, con `./carro.sh`. Entrega: **12 de diciembre, 7 am
    quiere) y en cada punto mide dónde quedó con el LiDAR contra el mapa guardado (`resultados/metas_auto.csv`). Es una referencia
    medida, no la cinta: decirlo así en el reporte. Probado en el simulador: 8 de 8, 2.6 cm según el LiDAR.
    **7-dic 12:17, primer intento con lab4:** llegó a 4 metas (2–16 cm según el LiDAR), pero la 5.ª estaba hacia la puerta y
-   casi sale del laboratorio. El LiDAR ve una rebanada a ~20 cm del piso: de mesas, escritorios y sillas solo ve las patas, y
-   por una puerta abierta ve el pasillo; en el mapa todo eso queda "libre". Arreglo (`zona.py`): las metas automáticas se
-   eligen a ≤ 35 cm de por donde pasó el carro al mapear, y el planner solo traza rutas a ≤ 60 cm de esa trayectoria
-   (parámetro `zona_recorrida_m`, 0 = sin límite). La trayectoria sale de la corrida que hizo el mapa y se guarda como
-   `mapas/<mapa>_recorrido.txt`. Una meta de RViz fuera de esa franja da `SIN RUTA: fuera de la zona que recorrió el carro`.
+   casi sale del laboratorio. El LiDAR ve una rebanada a ~20 cm del piso: en RViz se ven los muros, pero de mesas,
+   escritorios y sillas solo unas patas, y por una puerta abierta ve el pasillo; en el mapa todo eso queda "libre".
+   (Limitar metas y rutas a lo recorrido al mapear se probó a las 12:36 y se descartó: le quita capacidad al carro y
+   no detecta nada.) **Arreglo: capa de lugares inaccesibles** (`inaccesible.py`, `inaccesible_node`, corre con `navegar`):
+   - *Profundidad*: lo que la RealSense ve entre 7 y 40 cm sobre el piso (la altura del carro) se marca; ver el piso en
+     una celda le quita evidencia (así se borra una persona que pasó). El plano del piso se ajusta solo.
+   - *YOLO* (`./carro.sh yolo`, en la laptop): dice QUÉ es (silla, mesa, sillón...) y la profundidad DÓNDE; se marca
+     la huella del mueble y su nombre aparece en RViz. A las personas no se les marca.
+   - *Paredes virtuales*: 2 clics con "Publish Point" en RViz (p.ej. cerrar la puerta: YOLO no conoce puertas).
+   - *Fallas*: una meta automática a la que no llegó se marca y no se vuelve a intentar.
+   El planner trata la capa como obstáculo (meta encima: `SIN RUTA: lugar inaccesible`), la prueba automática no elige
+   metas ahí y antes de cada meta vuelve a revisar (si quedó sobre un mueble: `INACCESIBLE`, la salta). Se guarda como
+   `mapas/<mapa>_inaccesible.npz`. Para llenarla: con `navegar`, `yolo` y `rviz` abiertos, mover el carro despacio a mano
+   frente a sillas y escritorios. Borrarla: `ros2 service call /nav/inaccesible_borrar std_srvs/srv/Trigger`.
+   **13:17–13:25, mapeo con YOLO (lab5, lab6, lab7):** la capa se llenó bien al mapear (13 sillas, 6 mesas/escritorios,
+   sillón, refrigerador, pantalla; 15 m² marcados), pero ORB-SLAM3 partió el mapa (lab7: en la esquina de arriba a la
+   izquierda, giro de ~80° en 6 s; la vuelta tomó 76 s contra 245 s de lab4). Mapear DESPACIO y girar suave. Como lab5
+   y lab7 empezaron en la marca de lab4, sus mapas del LiDAR se alinearon con lab4 (ScanMatcher: lab5 a 1 mm y 0.5°,
+   lab7 a 6 cm y 1.5°) y sus capas se llevaron a lab4 (`inaccesible.transformar` + `unir`), más una pared virtual en la
+   abertura de abajo a la derecha (0.4, −7.25)–(3.4, −7.25). Metas automáticas: 55 cm de los muros, 45 cm de los muebles.
 4. Tomas del video (`reporte/GUION_VIDEO_Y_DEMO.md`): metas sin cortes con pantalla y carro en cuadro.
    En pantalla: `./carro.sh rviz3d` (mapa, LiDAR, ruta RRT* y, en 3D, la nube de puntos, keyframes y grafo de
    ORB-SLAM3), `./carro.sh slam` (puntos que sigue, color = distancia) y `./carro.sh yolo` (frena con personas).
@@ -140,7 +155,7 @@ Si al manejar pasa de 66 seguido, baja `orb_features` a 1000 en `orbslam3/ros2/o
 | `EKF esperando`, `ORB perdido` o `El carro no sabe dónde está` | ORB-SLAM3 no se ubica. Lleva el carro a un lugar bien mapeado, viendo hacia donde se vio al mapear |
 | `el LiDAR no cuadra` | ORB-SLAM3 se equivocó de lugar y el LiDAR lo frenó. Mueve el carro un poco |
 | `SIN RUTA` | La meta está sin explorar o a menos de 25 cm de un obstáculo |
-| `SIN RUTA ... fuera de la zona que recorrió el carro al mapear` | Desde el 7-dic las rutas van solo por donde el carro pasó al mapear (± 60 cm): bajo mesas y tras puertas el mapa dice libre pero no lo es. Pon la meta sobre ese recorrido |
+| `SIN RUTA ... lugar inaccesible` | La meta cae sobre un mueble que vio la cámara, una pared virtual o una meta que ya falló (en RViz: capa "Inaccesible") |
 | `metas ir`/`probar` no mueve el carro (RViz sí) | Desde el 7-dic `metas` espera, reenvía la meta hasta 3 veces y dice en qué paso se quedó (sin `/nav/odom`, nadie escucha `/goal_pose`, el planner no contesta). Copia ese mensaje; mientras, 2D Goal Pose en RViz |
 | `¡OTRO NODO manda velocidad!` | Cierra `mando` |
 | No retrocede | Falta `./carro.sh calibrar` |

@@ -31,6 +31,7 @@ setup(
             "metas_carro = carrito_nav.metas_carro:main",
             "freno = carrito_nav.freno:main",
             "tablero = carrito_nav.tablero:main",
+            "inaccesible_node = carrito_nav.inaccesible_node:main",
         ],
     },
 )

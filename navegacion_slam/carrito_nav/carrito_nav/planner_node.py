@@ -23,7 +23,7 @@ from visualization_msgs.msg import Marker
 
 from .geom import set_quat, yaw_from_quat
 from .grid import inflate
-from .zona import mascara, trayectoria_de_mapeo
+from .inaccesible import de_occupancy, muestrear
 from .rrt_star import RRTStar
 
 
@@ -36,11 +36,7 @@ class PlannerNode(Node):
         self.unknown_is_obstacle = p("unknown_is_obstacle", True).value
         self.occ_threshold = p("occupied_threshold", 55).value
         self.use_goal_yaw = p("use_goal_yaw", True).value
-        # Solo por donde pasó el carro al mapear, ensanchado esto (m); 0 = sin límite. Ver zona.py
-        self.zona_m = p("zona_recorrida_m", 0.6).value
-        nombre = p("map_name", "").value
-        self.recorrido = trayectoria_de_mapeo(nombre) if self.zona_m > 0 and nombre else None
-        self.zona, self.zona_stamp = None, None
+        self.nogo_msg, self.nogo = None, None    # /nav/inaccesible: muebles, paredes virtuales, fallas (inaccesible_node)
         self.results_dir = os.path.expanduser(p("results_dir", "~/carrito_nav/resultados").value)
         self.rrt_args = dict(step=p("step", 0.35).value, goal_bias=p("goal_bias", 0.10).value,
                              neighbor_radius=p("neighbor_radius", 0.9).value, max_iter=p("max_iter", 6000).value,
@@ -60,15 +56,24 @@ class PlannerNode(Node):
         self.create_subscription(PoseStamped, "/goal_pose", self.on_goal_pose, 10)
         self.create_subscription(PointStamped, "/nav/goal_point", self.on_goal_point, 10)
         self.create_subscription(Empty, "/nav/replan", lambda _m: self.plan(replan=True), 10)
+        self.create_subscription(OccupancyGrid, "/nav/inaccesible", self.on_nogo, latched)
         os.makedirs(self.results_dir, exist_ok=True)
         self.csv_path = os.path.join(self.results_dir, "planes.csv")
         self.get_logger().info("RRT* listo. Metas en /goal_pose (RViz '2D Goal Pose') o /nav/goal_point")
-        if self.recorrido is not None:
-            self.get_logger().info("Rutas solo a %.1f m o menos de por donde pasó el carro al mapear (%d puntos)" % (
-                self.zona_m, len(self.recorrido)))
 
     def on_map(self, m):
         self.map_msg = m
+
+    def on_nogo(self, m):
+        self.nogo_msg = m
+
+    def nogo_mask(self, m):
+        """Lugares inaccesibles (/nav/inaccesible) en la rejilla del mapa m, o None."""
+        if self.nogo_msg is None:
+            return None
+        a, org, res = de_occupancy(self.nogo_msg)
+        return muestrear(a, org, res, (m.info.height, m.info.width),
+                         (m.info.origin.position.x, m.info.origin.position.y), m.info.resolution)
 
     def on_odom(self, m):
         self.pose = (m.pose.pose.position.x, m.pose.pose.position.y, yaw_from_quat(m.pose.pose.orientation))
@@ -84,14 +89,18 @@ class PlannerNode(Node):
 
     def free_mask(self):
         m = self.map_msg
-        if self.free is not None and self.free_stamp == m.header.stamp:
+        clave = (m.header.stamp.sec, m.header.stamp.nanosec, id(self.nogo_msg))
+        if self.free is not None and self.free_stamp == clave:
             return self.free
         occ = np.array(m.data, dtype=np.int16).reshape(m.info.height, m.info.width)
         obstacle = occ >= self.occ_threshold
         if self.unknown_is_obstacle:
             obstacle |= occ < 0
+        self.nogo = self.nogo_mask(m)
+        if self.nogo is not None:
+            obstacle |= self.nogo
         self.free = ~inflate(obstacle, int(math.ceil(self.robot_radius / m.info.resolution)))
-        self.free_stamp = m.header.stamp
+        self.free_stamp = clave
         return self.free
 
     def plan(self, replan=False):
@@ -103,21 +112,14 @@ class PlannerNode(Node):
         t0 = time.monotonic()
         free = self.free_mask()
         m = self.map_msg
-        if self.recorrido is not None:
+        if self.nogo is not None:
             org, res = (m.info.origin.position.x, m.info.origin.position.y), m.info.resolution
-            if self.zona_stamp != m.header.stamp:
-                self.zona = mascara(self.recorrido, free.shape, org, res, self.zona_m)
-                self.zona_stamp = m.header.stamp
             gi = (int((self.goal[1] - org[1]) / res), int((self.goal[0] - org[0]) / res))
-            if not (0 <= gi[0] < free.shape[0] and 0 <= gi[1] < free.shape[1] and self.zona[gi]):
+            if 0 <= gi[0] < free.shape[0] and 0 <= gi[1] < free.shape[1] and self.nogo[gi]:
                 self.plan_pub.publish(Path(header=self.header()))
-                self.info("SIN RUTA a (%.2f, %.2f): fuera de la zona que recorrió el carro al mapear "
-                          "(bajo mesas o tras una puerta el LiDAR ve libre)" % (self.goal[0], self.goal[1]))
+                self.info("SIN RUTA a (%.2f, %.2f): lugar inaccesible (mueble, pared virtual o meta que ya falló; "
+                          "se ve en RViz)" % (self.goal[0], self.goal[1]))
                 return
-            # la zona, más 0.8 m alrededor del carro (por si quedó un poco fuera)
-            yy, xx = np.ogrid[:free.shape[0], :free.shape[1]]
-            cerca = (xx - (self.pose[0] - org[0]) / res + 0.5) ** 2 + (yy - (self.pose[1] - org[1]) / res + 0.5) ** 2 <= (0.8 / res) ** 2
-            free = free & (self.zona | cerca)
         rrt = RRTStar(free, m.info.resolution, (m.info.origin.position.x, m.info.origin.position.y), **self.rrt_args)
         path = rrt.plan(self.pose[:2], self.goal[:2], start_yaw=self.pose[2], goal_yaw=self.goal[2])
         st = rrt.stats

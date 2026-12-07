@@ -141,29 +141,53 @@ def raycast(occ, origin, res, pose, ang, rmax=12.0):
 
 
 
-def test_zona_usa_el_recorrido_del_mapeo():
-    """La zona sale de la corrida que hizo el mapa, no de una navegación posterior (7-dic: casi sale del laboratorio)."""
-    import os
+def test_inaccesible_silla_vista_con_profundidad():
+    """Una silla de 40x40 cm a 1.5 m frente al carro: la profundidad la pone en el mapa; el piso no se marca."""
+    from carrito_nav.inaccesible import (Capa, T_optica, a_base, a_mapa, en_rejilla, mueble_en_mapa, plano_piso,
+                                         puntos_camara)
+    K = [380.0, 0, 320.0, 0, 380.0, 240.0, 0, 0, 1]
+    T = T_optica(0.02, 0.0, 0.26, 0.0, 0.2, 0.0)              # como en el carro: 26 cm de alto, 11° hacia abajo
+    Ti = np.linalg.inv(T)
+    v, u = np.mgrid[0:480, 0:640]
+    rayo = np.stack([(u - 320.0) / 380.0, (v - 240.0) / 380.0, np.ones_like(u, float)], -1)   # óptico, z = 1
+    R, t = T[:3, :3], T[:3, 3]
+    d_base = rayo @ R.T                                      # dirección del rayo en el marco del carro
+    prof = np.full((480, 640), 0.0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        s_piso = -t[2] / d_base[..., 2]                       # choque con el piso (z = 0)
+        prof = np.where(s_piso > 0, s_piso, 0.0)
+        for cara_x in np.linspace(1.5, 1.9, 9):              # silla: caja de x 1.5-1.9, y -0.2..0.2, z 0-0.45
+            s_c = (cara_x - t[0]) / d_base[..., 0]
+            p = t + d_base * s_c[..., None]
+            dentro = (s_c > 0) & (np.abs(p[..., 1]) < 0.2) & (p[..., 2] > 0) & (p[..., 2] < 0.45) & ((prof == 0) | (s_c < prof))
+            prof = np.where(dentro, s_c, prof)
+    B = a_base(puntos_camara(prof.astype(np.float32), K, paso=8, rango=(0.3, 2.5)), T)
+    piso = plano_piso(B)
+    assert abs(piso[0]) < 0.01, piso
+    capa = Capa()
+    for _ in range(4):                                        # varias imágenes desde el mismo lugar
+        capa.sumar_profundidad(a_mapa(B, (1.0, 2.0, math.pi / 2), piso))
+    m = en_rejilla(capa.mascara(), (100, 100), (-1.5, 0.5), 0.05)   # rejilla de 5 x 5 m alrededor
+    cel = lambda x, y: m[int((y - 0.5) / 0.05), int((x + 1.5) / 0.05)]
+    assert cel(1.0, 2.0 + 1.55), "la silla (1.5 m adelante del carro, que mira a +y) debe quedar marcada"
+    assert not cel(1.0, 2.0 + 0.8) and not cel(1.6, 3.0), "el piso no se marca"
+    # YOLO: caja de la silla en la imagen (holgada, con piso delante y detrás): solo debe quedar la silla
+    for caja in ((265, 105, 375, 232), (200, 80, 440, 400)):
+        P = puntos_camara(prof.astype(np.float32), K, paso=4, caja=caja, rango=(0.3, 3.5))
+        xy = capa.sumar_mueble("silla", mueble_en_mapa(P, T, (1.0, 2.0, math.pi / 2), piso, 0.6))
+        assert xy and abs(xy[0] - 1.0) < 0.15 and 3.45 < xy[1] < 4.0, (caja, xy)
+    assert [o[0] for o in capa.objetos_vistos()] == ["silla"]
+    # pared virtual y falla
+    capa.pared((0.0, 0.0), (0.0, 1.0))
+    capa.falla(-1.0, -1.0)
+    g = capa.mascara()
+    m2 = en_rejilla(g, (60, 60), (-1.5, -1.5), 0.05)
+    assert m2[int(1.5 / 0.05), int(1.5 / 0.05)] and m2[int(0.5 / 0.05), int(0.5 / 0.05)]
     import tempfile
-    import time
-    from carrito_nav.zona import mascara, trayectoria_de_mapeo
-    d = tempfile.mkdtemp()
-    os.makedirs(os.path.join(d, "mapas"))
-    t_mapa = time.mktime((2026, 12, 7, 11, 56, 0, 0, 0, -1))
-    for nombre, x in (("corrida_20261207_114000", 9.0), ("corrida_20261207_115049", 1.0), ("corrida_20261207_121709", 5.0)):
-        os.makedirs(os.path.join(d, "resultados", nombre))
-        np.savetxt(os.path.join(d, "resultados", nombre, "ekf.txt"),
-                   np.column_stack([np.arange(50.0), np.full(50, x), np.linspace(0, 2, 50), np.zeros(50)]))
-    open(os.path.join(d, "mapas", "lab4.npz"), "w").close()
-    os.utime(os.path.join(d, "mapas", "lab4.npz"), (t_mapa, t_mapa))
-    xy = trayectoria_de_mapeo("lab4", d)
-    assert xy is not None and np.allclose(xy[:, 0], 1.0), "debe usar la corrida de las 11:50, la última antes de guardar"
-    assert os.path.exists(os.path.join(d, "mapas", "lab4_recorrido.txt"))
-    assert np.allclose(trayectoria_de_mapeo("lab4", d)[:, 0], 1.0)          # ya guardada
-    assert trayectoria_de_mapeo("otro", d) is None
-    m = mascara(xy, (100, 100), (0.0, -1.0), 0.05, 0.6)                        # x=1 m, y de 0 a 2 m
-    assert m[int(1.0 / 0.05), int(1.0 / 0.05)] and m[int(1.0 / 0.05), int(1.55 / 0.05)]
-    assert not m[int(1.0 / 0.05), int(1.7 / 0.05)] and not m[int(3.8 / 0.05), int(1.0 / 0.05)]
+    ruta = tempfile.mktemp(suffix=".npz")
+    capa.guardar(ruta)
+    c2 = Capa().cargar(ruta)
+    assert (c2.mascara() == g).all() and c2.objetos_vistos()[0][0] == "silla"
 
 
 if __name__ == "__main__":

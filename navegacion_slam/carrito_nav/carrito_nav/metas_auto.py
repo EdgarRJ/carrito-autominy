@@ -3,9 +3,10 @@
   ros2 run carrito_nav metas_carro auto [--n 10] [--vueltas 2] [--margen 0.75] [--semilla 7] [--sin-casa]
   (desde la laptop: ./carro.sh automatico; sigue corriendo en el carro aunque se cierre la laptop)
 
-1. Elige n puntos bien repartidos POR DONDE PASÓ EL CARRO AL MAPEAR (a 35 cm o menos de esa trayectoria), a --margen m
-   o más de lo que ve el LiDAR. El mapa también marca libre lo que hay bajo mesas y escritorios (el LiDAR solo ve patas)
-   y lo que se ve por una puerta abierta: el 7-dic eso mandó al carro casi fuera del laboratorio.
+1. Elige n puntos bien repartidos en lo libre del mapa, a --margen m o más de lo que ve el LiDAR y de los lugares
+   inaccesibles (/nav/inaccesible: muebles que vio la cámara con YOLO, paredes virtuales, metas que ya fallaron).
+   Antes de cada meta vuelve a revisar esa capa: si el punto quedó sobre un mueble, lo salta ("inaccesible").
+   Si no llega a una meta, la marca como inaccesible y la vuelta siguiente ya no la intenta.
 2. Los recorre --vueltas veces, en el mismo orden (la 2.ª vuelta mide si regresa al mismo lugar).
    Al final de cada vuelta regresa a la marca de inicio (0, 0) y espera 20 s: ahí sí se puede medir con cinta.
 3. Al llegar, con el carro quieto, calcula dónde está con el LiDAR contra el mapa guardado (5 escaneos) y lo compara
@@ -34,7 +35,7 @@ from .geom import yaw_from_quat
 from .grid import GridMap, inflate
 from .lidar import sin_carro
 from .scanmatch import ScanMatcher, scan_points
-from .zona import largo, mascara, trayectoria_de_mapeo
+from .inaccesible import de_occupancy, muestrear
 
 COLUMNAS = ["fecha", "vuelta", "punto", "x", "y", "yaw_deg", "resultado", "duracion_s", "error_creido_m", "error_orb_m",
             "error_lidar_m", "lidar_vs_filtro_m", "score_lidar", "lidar_x", "lidar_y", "filtro_x", "filtro_y"]
@@ -46,13 +47,16 @@ def cargar(base):
     return g, p
 
 
-def elegir_metas(base, inicio, n, margen, semilla, recorrido=None, cerca=0.35):
-    """n puntos repartidos en lo libre del mapa, a 'margen' m o más de lo ocupado o desconocido, alcanzables y, si se da
-    'recorrido' (trayectoria del mapeo), a 'cerca' m o menos de ella."""
+def elegir_metas(base, inicio, n, margen, semilla, prohibido=None, margen_capa=0.45):
+    """n puntos repartidos en lo libre del mapa, alcanzables, a 'margen' m o más de lo que ve el LiDAR (o desconocido) y
+    a 'margen_capa' m o más de lo inaccesible (prohibido: función (shape, origen, res) -> máscara: muebles, paredes
+    virtuales, fallas)."""
     g, p = cargar(base)
     res, ox, oy = g.res, g.origin[0], g.origin[1]
     malo = ~g.touched | (p >= 0.5)
-    paso = ~inflate(malo, int(math.ceil(0.27 / res)))          # por donde cabe el carro (como el planificador)
+    capa = prohibido(malo.shape, (ox, oy), res) if prohibido is not None else np.zeros_like(malo)
+    lejos_capa = ~inflate(capa, int(math.ceil(margen_capa / res))) if capa.any() else np.ones_like(malo)
+    paso = ~inflate(malo | capa, int(math.ceil(0.27 / res)))   # por donde cabe el carro (como el planificador)
     ny, nx = malo.shape
     libres = np.argwhere(paso)
     if libres.size == 0:
@@ -69,11 +73,9 @@ def elegir_metas(base, inicio, n, margen, semilla, recorrido=None, cerca=0.35):
             if 0 <= v < ny and 0 <= u < nx and paso[v, u] and not alc[v, u]:
                 alc[v, u] = True
                 q.append((v, u))
-    if recorrido is not None:
-        alc &= mascara(recorrido, alc.shape, (ox, oy), res, cerca)
     for m in (margen, margen - 0.1, margen - 0.2, margen - 0.3, 0.35):
-        cand = np.argwhere(alc & ~inflate(malo, int(math.ceil(m / res))))
-        if len(cand) >= 5 * n:
+        cand = np.argwhere(alc & lejos_capa & ~inflate(malo, int(math.ceil(m / res))))
+        if len(cand) * res * res >= max(1.0, 0.3 * n):       # que haya espacio para repartirlas (m²)
             break
     if len(cand) < n:
         raise SystemExit("!! No hay %d lugares con espacio alrededor en este mapa" % n)
@@ -113,6 +115,63 @@ def elegir_metas(base, inicio, n, margen, semilla, recorrido=None, cerca=0.35):
              for i in range(1, len(orden))]
     yaw_casa = math.atan2(-orden[-1][1], -orden[-1][0])
     return metas, m, yaw_casa
+
+
+class Inaccesible:
+    """La capa /nav/inaccesible (inaccesible_node) vista desde la prueba automática."""
+
+    def __init__(self, nodo):
+        from geometry_msgs.msg import PointStamped
+        from nav_msgs.msg import OccupancyGrid
+        from rclpy.qos import DurabilityPolicy, QoSProfile
+        self.nodo, self.msg, self.marcas = nodo, None, []
+        nodo.create_subscription(OccupancyGrid, "/nav/inaccesible", self.on_msg,
+                                 QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        from visualization_msgs.msg import MarkerArray
+        nodo.create_subscription(MarkerArray, "/nav/inaccesible_marcas", self.on_marcas,
+                                 QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self.pub = nodo.create_publisher(PointStamped, "/nav/inaccesible_meta", 10)
+        self.PointStamped = PointStamped
+
+    def on_msg(self, m):
+        self.msg = m
+
+    def on_marcas(self, m):
+        self.marcas = [(k.text, k.pose.position.x, k.pose.position.y) for k in m.markers if k.ns == "muebles" and k.text]
+
+    def en(self, shape, origen, res):
+        if self.msg is None:
+            return np.zeros(shape, dtype=bool)
+        a, org, r = de_occupancy(self.msg)
+        return muestrear(a, org, r, shape, origen, res)
+
+    def bloqueado(self, xy, radio):
+        if self.msg is None:
+            return False
+        a, (ox, oy), r = de_occupancy(self.msg)
+        k = int(math.ceil(radio / r))
+        ix, iy = int((xy[0] - ox) / r), int((xy[1] - oy) / r)
+        sub = a[max(iy - k, 0):max(iy + k + 1, 0), max(ix - k, 0):max(ix + k + 1, 0)]
+        return bool(sub.any())
+
+    def que_hay(self, xy):
+        if not self.marcas:
+            return "sin nombre"
+        t, x, y = min(self.marcas, key=lambda q: math.hypot(q[1] - xy[0], q[2] - xy[1]))
+        return "%s a %.1f m" % (t, math.hypot(x - xy[0], y - xy[1]))
+
+    def marcar_falla(self, meta):
+        m = self.PointStamped()
+        m.header.frame_id = "orb_map"
+        m.point.x, m.point.y = float(meta[0]), float(meta[1])
+        self.pub.publish(m)
+
+    def resumen(self):
+        if self.msg is None:
+            return "no llegó /nav/inaccesible (¿navegar corriendo con el código del 7-dic?)"
+        a, _, r = de_occupancy(self.msg)
+        return "%.1f m² marcados, %d muebles con nombre%s" % (a.sum() * r * r, len(self.marcas),
+                                                             (": " + ", ".join(t for t, _, _ in self.marcas)) if self.marcas else "")
 
 
 class ReferenciaLidar:
@@ -180,12 +239,10 @@ def correr(nodo, a, puntos, ruta_puntos):
         if time.monotonic() - t0 > 300:
             raise SystemExit("!! En 5 minutos el carro no se ubicó (¿navegar corriendo? ¿carro en la marca?)")
         nodo.espera(lambda: False, 1.0)
-    recorrido = trayectoria_de_mapeo(a.mapa)
-    if recorrido is None:
-        print("!! No encontré la trayectoria con la que se hizo el mapa %s: las metas pueden caer bajo muebles" % a.mapa, flush=True)
-    else:
-        print("Metas solo por donde pasó el carro al mapear (%.1f m de recorrido)." % largo(recorrido), flush=True)
-    metas, margen, yaw_casa = elegir_metas(base, nodo.pose, a.n, a.margen, a.semilla, recorrido)
+    capa = Inaccesible(nodo)
+    nodo.espera(lambda: capa.msg is not None, 5.0)
+    print("Lugares inaccesibles: %s" % capa.resumen(), flush=True)
+    metas, margen, yaw_casa = elegir_metas(base, nodo.pose, a.n, a.margen, a.semilla, capa.en)
     for i, m in enumerate(metas, 1):
         puntos["auto%d" % i] = list(m)
     json.dump(puntos, open(ruta_puntos, "w"), indent=1)
@@ -202,14 +259,26 @@ def correr(nodo, a, puntos, ruta_puntos):
     plan = [(v, "auto%d" % i, m) for v in range(1, a.vueltas + 1) for i, m in enumerate(metas, 1)]
     if a.casa:
         plan = [x for v in range(1, a.vueltas + 1) for x in [p for p in plan if p[0] == v] + [(v, "casa", (0.0, 0.0, yaw_casa))]]
+    fallaron = set()
     for k, (vuelta, nombre, meta) in enumerate(plan, 1):
         print("\n[%d/%d] vuelta %d, %s" % (k, len(plan), vuelta, nombre), flush=True)
-        res, dur = nodo.ir(meta, a.limite)
-        nodo.espera(lambda: False, 2.0)            # que termine de frenar y se asiente
+        if nombre in fallaron:
+            print("   la salto: ya falló en una vuelta anterior", flush=True)
+            continue
+        if nombre != "casa" and capa.bloqueado(meta[:2], 0.20):
+            print("   INACCESIBLE: la cámara vio un mueble u obstáculo ahí (%s); la salto" % capa.que_hay(meta[:2]), flush=True)
+            res, dur = "inaccesible", 0.0
+        else:
+            res, dur = nodo.ir(meta, a.limite)
+            nodo.espera(lambda: False, 2.0)            # que termine de frenar y se asiente
+            if res in ("abandonada", "sin ruta", "tiempo agotado") and nombre != "casa":
+                capa.marcar_falla(meta)
+        if res != "llego":
+            fallaron.add(nombre)
         f = {c: "" for c in COLUMNAS}
         f.update(fecha=time.strftime("%Y-%m-%d %H:%M:%S"), vuelta=vuelta, punto=nombre, x=round(meta[0], 3), y=round(meta[1], 3),
                  yaw_deg=round(math.degrees(meta[2]), 1), resultado=res, duracion_s=round(dur, 1))
-        if nodo.pose is not None:
+        if nodo.pose is not None and res != "inaccesible":
             f.update(error_creido_m=round(math.hypot(nodo.pose[0] - meta[0], nodo.pose[1] - meta[1]), 3),
                      filtro_x=round(nodo.pose[0], 3), filtro_y=round(nodo.pose[1], 3), error_orb_m=nodo.error_orb(meta))
             r = ref.medir(nodo, nodo.pose)
@@ -228,7 +297,7 @@ def correr(nodo, a, puntos, ruta_puntos):
                 w.writeheader()
             w.writerow(f)
         filas.append(f)
-        fallas_seguidas = fallas_seguidas + 1 if res != "llego" else 0
+        fallas_seguidas = 0 if res in ("llego", "inaccesible") else fallas_seguidas + 1
         if res == "cancelada":
             print("!! Alguien frenó el carro: detengo la prueba automática", flush=True)
             break
@@ -247,7 +316,10 @@ def resumen(filas, out):
     if not metas:
         return
     ok = [f for f in metas if f["resultado"] == "llego"]
-    print("\n===== RESUMEN: %d de %d metas (%.0f %%) =====" % (len(ok), len(metas), 100.0 * len(ok) / len(metas)))
+    inacc = sum(f["resultado"] == "inaccesible" for f in metas)
+    intentadas = max(len(metas) - inacc, 1)
+    print("\n===== RESUMEN: llegó a %d de %d metas intentadas (%.0f %%)%s =====" % (
+        len(ok), intentadas, 100.0 * len(ok) / intentadas, ("; %d saltadas por inaccesibles" % inacc) if inacc else ""))
     for col, txt in (("error_lidar_m", "según el LiDAR contra el mapa"), ("error_creido_m", "lo que cree el filtro"),
                      ("error_orb_m", "ORB-SLAM3 solo")):
         v = np.array([f[col] for f in ok if f[col] != ""], dtype=float)
