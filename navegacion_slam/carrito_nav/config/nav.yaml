@@ -33,9 +33,11 @@ follower_nav:
     max_right_steering_angle_rad: 0.50
     lookahead: 0.40
     goal_tolerance: 0.15
-    # Zona de alto: un poco mayor que la del freno de emergencia del carro (0.52 m, ±0.35 rad desde el LiDAR),
-    # para enterarnos antes de que el carro frene por su cuenta.
-    estop_range: 0.57
+    # Zona de alto (desde el LiDAR). 8-dic: 0.57 m / atrás 0.28-0.76 m / retroceso 0.50 m hacían que no llegara a metas
+    # junto a muebles; se bajaron a ~1/2-1/3 (la defensa delantera está a 0.19 m del LiDAR, la trasera a 0.22 m).
+    estop_range: 0.30
     estop_cone: 0.40
-    recover_distance: 0.50
+    estop_range_back: [0.28, 0.40]
+    stop_distance: 0.12
+    recover_distance: 0.25
     max_recoveries: 4
