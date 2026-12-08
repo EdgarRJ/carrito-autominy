@@ -301,7 +301,14 @@ def trayectoria_de_mapeo(mapa, carpeta="~/carrito_nav"):
         return None
     if len(a) < 10 or a.shape[1] < 3:
         return None
-    return a[:, 1:4] if a.shape[1] >= 4 else np.column_stack([a[:, 1:3], np.zeros(len(a))])
+    if a.shape[1] >= 8:          # formato TUM: t x y z qx qy qz qw
+        qx, qy, qz, qw = a[:, 4], a[:, 5], a[:, 6], a[:, 7]
+        yaw = np.arctan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz))
+    elif a.shape[1] >= 4:
+        yaw = a[:, 3]
+    else:
+        yaw = np.zeros(len(a))
+    return np.column_stack([a[:, 1:3], yaw])
 
 
 def puntos_huella(tray, adelante=0.12):

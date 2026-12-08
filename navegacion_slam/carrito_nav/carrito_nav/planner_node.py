@@ -23,7 +23,7 @@ from visualization_msgs.msg import Marker
 
 from .geom import set_quat, yaw_from_quat
 from .grid import inflate
-from .inaccesible import de_occupancy, muestrear
+from .inaccesible import de_occupancy, muestrear, trayectoria_de_mapeo
 from .rrt_star import RRTStar
 
 
@@ -41,6 +41,13 @@ class PlannerNode(Node):
         self.rrt_args = dict(step=p("step", 0.35).value, goal_bias=p("goal_bias", 0.10).value,
                              neighbor_radius=p("neighbor_radius", 0.9).value, max_iter=p("max_iter", 6000).value,
                              time_budget=p("time_budget", 1.5).value, turn_radius=p("turn_radius", 0.6).value)
+        # Ruta aprendida: la trayectoria con la que se hizo el mapa. Si el carro y la meta están sobre ella y la meta va
+        # hacia adelante en la vuelta, se sigue ese camino (por ahí ya pasó el carro) en vez de buscar con RRT*:
+        # el mapa del LiDAR puede tener obstáculos falsos (8-dic: una línea entre m11 y m12 que el carro sí cruzó).
+        self.tray = trayectoria_de_mapeo(p("map_name", "").value) if p("ruta_aprendida", True).value else None
+        if self.tray is not None:
+            self.tray_s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(self.tray[:, :2], axis=0).T))])
+            self.get_logger().info("Ruta aprendida del mapeo: %.1f m" % self.tray_s[-1])
         self.map_msg = None
         self.free = None
         self.free_stamp = None
@@ -121,10 +128,16 @@ class PlannerNode(Node):
                           "se ve en RViz)" % (self.goal[0], self.goal[1]))
                 return
         rrt = RRTStar(free, m.info.resolution, (m.info.origin.position.x, m.info.origin.position.y), **self.rrt_args)
-        path = rrt.plan(self.pose[:2], self.goal[:2], start_yaw=self.pose[2], goal_yaw=self.goal[2])
-        st = rrt.stats
+        path = self.ruta_aprendida()
+        if path is not None:
+            largo = float(sum(np.hypot(*(b - a)) for a, b in zip(path[:-1], path[1:])))
+            st = {"ok": True, "motivo": "ruta aprendida del mapeo", "iteraciones": 0, "nodos": len(path),
+                  "largo_final_m": largo, "curvatura_max": 0.0}
+        else:
+            path = rrt.plan(self.pose[:2], self.goal[:2], start_yaw=self.pose[2], goal_yaw=self.goal[2])
+            st = rrt.stats
+            self.publish_tree(rrt)
         st["tiempo_total_s"] = time.monotonic() - t0
-        self.publish_tree(rrt)
         self.n_plans += 1
         self.log_csv(st, replan)
         if path is None:
@@ -142,9 +155,50 @@ class PlannerNode(Node):
         if self.goal[2] is not None:
             set_quat(msg.poses[-1].pose.orientation, self.goal[2])
         self.plan_pub.publish(msg)
-        self.info("%s: %.2f m, %d iter, %d nodos, %.2f s, curvatura máx %.2f 1/m" % (
-            "Re-plan" if replan else "Plan", st["largo_final_m"], st["iteraciones"], st["nodos"],
-            st["tiempo_total_s"], st["curvatura_max"]))
+        if st.get("motivo") == "ruta aprendida del mapeo":
+            self.info("%s: %.2f m por la ruta aprendida del mapeo" % ("Re-plan" if replan else "Plan", st["largo_final_m"]))
+        else:
+            self.info("%s: %.2f m, %d iter, %d nodos, %.2f s, curvatura máx %.2f 1/m" % (
+                "Re-plan" if replan else "Plan", st["largo_final_m"], st["iteraciones"], st["nodos"],
+                st["tiempo_total_s"], st["curvatura_max"]))
+
+    def ruta_aprendida(self, cerca=0.45, cerca_meta=0.40, maximo=6.0):
+        """Puntos de la trayectoria del mapeo desde el carro hasta la meta, si ambos están sobre ella y la meta queda
+        adelante (en el sentido en que se recorrió). None si no aplica."""
+        if self.tray is None:
+            return None
+        T, s = self.tray, self.tray_s
+        x, y, th = self.pose
+        d0 = np.hypot(T[:, 0] - x, T[:, 1] - y)
+        mismo = np.abs(np.arctan2(np.sin(T[:, 2] - th), np.cos(T[:, 2] - th))) < math.radians(75)
+        c0 = np.nonzero((d0 < cerca) & mismo)[0]
+        gx, gy = self.goal[0], self.goal[1]
+        d1 = np.hypot(T[:, 0] - gx, T[:, 1] - gy)
+        c1 = np.nonzero(d1 < cerca_meta)[0]
+        if len(c0) == 0 or len(c1) == 0:
+            return None
+        mejor = None
+        for i0 in c0[np.argsort(d0[c0])][:30]:
+            adelante = c1[(s[c1] > s[i0] + 0.05) & (s[c1] - s[i0] < maximo)]
+            if len(adelante):
+                i1 = int(adelante[np.argmin(d1[adelante])])
+                if mejor is None or d0[i0] + d1[i1] < mejor[2]:
+                    mejor = (int(i0), i1, d0[i0] + d1[i1])
+        if mejor is None:
+            return None
+        i0, i1, _ = mejor
+        h = np.array([math.cos(th), math.sin(th)])
+        pts = [np.array([x, y])]
+        for k in range(i0, i1 + 1):
+            q = T[k, :2]
+            if np.dot(q - pts[0], h) < 0.05 and len(pts) == 1:
+                continue                         # no regresar a puntos que el carro ya dejó atrás
+            if np.hypot(*(q - pts[-1])) >= 0.10:
+                pts.append(q.copy())
+        g = np.array([gx, gy])
+        if np.hypot(*(g - pts[-1])) > 0.03:
+            pts.append(g)
+        return pts if len(pts) >= 2 else None
 
     def header(self):
         from std_msgs.msg import Header

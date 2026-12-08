@@ -41,7 +41,7 @@ def montar(ctx):
     if not sim["use_sim_time"]:     # carro real: hombre muerto a bordo y registro para las métricas
         nodos += [nodo("vigilante_node", "vigilante_nav", {}), nodo("registro_node", "registro_nav", res)]
     if nav:
-        nodos += [nodo("planner_node", "planner_nav", res), nodo("follower_node", "follower_nav", res)]
+        nodos += [nodo("planner_node", "planner_nav", {**res, "map_name": g["mapa"]}), nodo("follower_node", "follower_nav", res)]
     # lugares inaccesibles (cámara + YOLO): también al mapear, así el mapa nuevo ya sale con sus muebles
     # con actualizar:=false (navegar) tampoco se suman obstáculos de la cámara: la gente junto al carro cerraba pasillos
     nodos.append(nodo("inaccesible_node", "inaccesible_nav",
