@@ -27,10 +27,11 @@ COLUMNAS = ["fecha", "marca", "meta_x", "meta_y", "meta_yaw_deg", "resultado", "
             "filtro_yaw_deg", "lidar_x", "lidar_y", "score_lidar", "lidar_vs_filtro_m", "error_creido_m"]
 
 
-def paradas_en_vuelta(base, tray, n, prohibido=None, radio=0.22, ventana=0.45, separacion=0.6):
+def paradas_en_vuelta(base, tray, n, prohibido=None, radio=0.22, ventana=0.45, separacion=0.6, alternativas=5):
     """n paradas sobre la trayectoria del mapeo (por ahí cupo el carro), repartidas por distancia recorrida sin el primer
-    y último metro (la marca de inicio). En cada tramo se escoge el punto con más espacio libre alrededor (muros del
-    LiDAR y capa de inaccesibles); yaw = sentido en que iba el carro."""
+    y último metro (la marca de inicio). Cada parada es una lista de poses a intentar en orden: primero el punto del tramo
+    con más espacio libre (muros del LiDAR y capa de inaccesibles), luego otros puntos del mismo tramo. yaw = sentido en
+    que iba el carro. Devuelve (lista de n listas, largo de la vuelta, función arco -> pose)."""
     g, p = cargar(base)
     res, ox, oy = g.res, g.origin[0], g.origin[1]
     malo = ~g.touched | (p >= 0.5)
@@ -48,22 +49,37 @@ def paradas_en_vuelta(base, tray, n, prohibido=None, radio=0.22, ventana=0.45, s
     L = s[-1]
     if L < 3.0:
         raise SystemExit("!! La trayectoria del mapeo mide solo %.1f m" % L)
-    paradas, s_prev = [], 0.5
+
+    def pose(i):
+        a, b = np.searchsorted(s, s[i] - 0.25), min(np.searchsorted(s, s[i] + 0.25), len(s) - 1)
+        return (float(tray[i, 0]), float(tray[i, 1]), math.atan2(tray[b, 1] - tray[a, 1], tray[b, 0] - tray[a, 0]))
+
+    def en_arco(sk, v=0.6, minimo=0.0):
+        idx = np.nonzero((np.abs(s - sk) <= v) & (h > minimo))[0]
+        return None if len(idx) == 0 else pose(idx[np.argmax(h[idx] - 0.2 * np.abs(s[idx] - sk))])
+
+    paradas, s_prev, prev = [], 0.5, None
     for k in range(1, n + 1):
         sk = 1.0 + (L - 2.0) * (k - 0.5) / n
-        for v in (ventana, 2 * ventana, 3 * ventana):     # si el tramo está apretado, se busca un poco más lejos
-            idx = np.nonzero((np.abs(s - sk) <= v) & (h > radio) & (s > s_prev))[0]
-            if paradas:
-                idx = idx[np.hypot(tray[idx, 0] - paradas[-1][0], tray[idx, 1] - paradas[-1][1]) >= separacion]
-            if len(idx):
+        cands = []
+        for v, minimo in ((ventana, radio), (2 * ventana, radio), (3 * ventana, radio), (2 * ventana, 0.12), (3 * ventana, 0.0)):
+            idx = np.nonzero((np.abs(s - sk) <= v) & (h > minimo) & (s > s_prev))[0]
+            if prev is not None:
+                idx = idx[np.hypot(tray[idx, 0] - prev[0], tray[idx, 1] - prev[1]) >= separacion * (0.6 if minimo < radio else 1)]
+            for i in idx[np.argsort(-(h[idx] - 0.2 * np.abs(s[idx] - sk)))]:
+                q = pose(i)
+                if all(math.hypot(q[0] - c[0], q[1] - c[1]) >= 0.25 for c in cands):
+                    cands.append(q)
+                    if len(cands) >= alternativas:
+                        break
+            if len(cands) >= alternativas:
                 break
-        else:
-            continue
-        i = idx[np.argmax(h[idx] - 0.2 * np.abs(s[idx] - sk))]      # más holgura, sin alejarse mucho del tramo
-        a, b = np.searchsorted(s, s[i] - 0.25), min(np.searchsorted(s, s[i] + 0.25), len(s) - 1)
-        s_prev = s[i] + 0.3
-        paradas.append((float(tray[i, 0]), float(tray[i, 1]), math.atan2(tray[b, 1] - tray[a, 1], tray[b, 0] - tray[a, 0])))
-    return paradas, L
+        if cands:
+            prev = cands[0]
+            j = int(np.argmin(np.hypot(tray[:, 0] - prev[0], tray[:, 1] - prev[1]) + 10 * (s <= s_prev)))
+            s_prev = s[j] + 0.3
+        paradas.append(cands)
+    return paradas, L, en_arco
 
 
 class Senal:
@@ -99,87 +115,130 @@ def marcar(nodo, a, puntos, ruta_puntos):
     ref = ReferenciaLidar(nodo, base)
     print("Esperando a que el carro esté ubicado (ORB-SLAM3 y LiDAR)...", flush=True)
     t0 = time.monotonic()
-    while not (nodo.pose is not None and ref.score >= 0.6):
+    while nodo.pose is None:
         if time.monotonic() - t0 > 300:
-            raise SystemExit("!! En 5 minutos el carro no se ubicó (¿navegar corriendo? ¿carro en la marca?)")
+            raise SystemExit("!! En 5 minutos el carro no se ubicó (¿navegar corriendo?)")
         nodo.espera(lambda: False, 1.0)
+    nodo.espera(lambda: ref.score >= 0.5, 30.0)          # con gente o muebles movidos el LiDAR cuadra menos: se sigue igual
+    print("Ubicado en (%.2f, %.2f); el LiDAR cuadra %.2f" % (nodo.pose[0], nodo.pose[1], ref.score), flush=True)
     tray = trayectoria_de_mapeo(a.mapa)
     if tray is None:
         raise SystemExit("!! No encontré la trayectoria con la que se hizo el mapa %s (resultados/corrida_*/ekf.txt)" % a.mapa)
     capa = Inaccesible(nodo)
     nodo.espera(lambda: capa.msg is not None, 5.0)
     print("Lugares inaccesibles: %s" % capa.resumen(), flush=True)
-    paradas, L = paradas_en_vuelta(base, tray, a.n, capa.en)
+    paradas, L, en_arco = paradas_en_vuelta(base, tray, a.n, capa.en)
     senal = Senal(nodo)
     print("Vuelta del mapeo: %.1f m. %d paradas, %d s cada una. Aviso: %s" % (L, len(paradas), a.pausa, senal.describir()), flush=True)
-    for i, m in enumerate(paradas, 1):
-        print("   m%-3d (%5.2f, %5.2f) %4.0f°" % (i, m[0], m[1], math.degrees(m[2])), flush=True)
+    for k, c in enumerate(paradas, 1):
+        if c:
+            print("   parada %-3d (%5.2f, %5.2f) %4.0f°  (+%d alternativas)" % (k, c[0][0], c[0][1], math.degrees(c[0][2]), len(c) - 1), flush=True)
     out = os.path.expanduser("~/carrito_nav/resultados/marcas_%s.csv" % a.mapa)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     desde = max(1, getattr(a, "desde", 1))
     if desde > 1:                                    # seguir una vuelta interrumpida: m1..m(desde-1) ya están en el piso
         print("Sigo desde la parada %d (m1..m%d ya marcadas)" % (desde, desde - 1), flush=True)
-        paradas = paradas[desde - 1:]
     elif os.path.exists(out):
         os.rename(out, out.replace(".csv", "_%s.csv" % time.strftime("%Y%m%d_%H%M%S")))
-    hechas, fallas = desde - 1, 0
-    for i, meta in enumerate(paradas + [(0.0, 0.0, 0.0)], 1):
-        casa = i > len(paradas)
-        print("\n[%d/%d] %s" % (i, len(paradas) + 1, "regreso a la marca de inicio" if casa else "parada"), flush=True)
-        res, dur = nodo.ir(meta, a.limite)
-        if res in ("abandonada", "sin ruta", "tiempo agotado") and not casa:
-            print("   %s: espero 5 s (¿alguien enfrente?) y lo intento otra vez" % res.upper(), flush=True)
-            nodo.espera(lambda: False, 5.0)
-            res, dur2 = nodo.ir(meta, a.limite)
-            dur += dur2
-        if casa:
-            print("   %s en %.0f s: vuelta terminada." % (res.upper(), dur), flush=True)
-            break
-        nodo.espera(lambda: False, 1.5)                 # que termine de frenar
-        f = {c: "" for c in COLUMNAS}
-        f.update(fecha=time.strftime("%Y-%m-%d %H:%M:%S"), meta_x=round(meta[0], 3), meta_y=round(meta[1], 3),
-                 meta_yaw_deg=round(math.degrees(meta[2]), 1), resultado=res, duracion_s=round(dur, 1))
-        if res == "llego" and nodo.pose is not None:
-            hechas += 1
-            nombre = "m%d" % hechas
-            t_llegada = time.monotonic()
-            senal.avisar(2)
-            print("   >>> MARCA %s: marquen el piso bajo el CENTRO DEL EJE TRASERO. Sigo en %d s <<<" % (nombre, a.pausa), flush=True)
-            nodo.espera(lambda: False, 1.0)
-            x, y, th = nodo.pose
-            puntos[nombre] = [x, y, th]
-            json.dump(puntos, open(ruta_puntos, "w"), indent=1)
-            f.update(marca=nombre, filtro_x=round(x, 3), filtro_y=round(y, 3), filtro_yaw_deg=round(math.degrees(th), 1),
-                     error_creido_m=round(math.hypot(x - meta[0], y - meta[1]), 3))
-            r = ref.medir(nodo, nodo.pose)
-            if r is not None:
-                (lx, ly, _), sc = r
-                f.update(lidar_x=round(lx, 3), lidar_y=round(ly, 3), score_lidar=round(sc, 3),
-                         lidar_vs_filtro_m=round(math.hypot(lx - x, ly - y), 3))
-            print("   guardada %s = (%.3f, %.3f, %.0f°)%s" % (nombre, x, y, math.degrees(th),
-                  "; el LiDAR la ve a %.1f cm de ahí" % (100 * f["lidar_vs_filtro_m"]) if f["lidar_vs_filtro_m"] != "" else ""), flush=True)
-            while time.monotonic() - t_llegada < a.pausa:
-                faltan = a.pausa - (time.monotonic() - t_llegada)
-                print("   ... %2.0f s" % faltan, flush=True)
-                nodo.espera(lambda: False, min(5.0, max(faltan, 0.1)))
-            senal.avisar(1)                              # aviso corto: ya me voy
-            fallas = 0
-        else:
-            fallas += 1
-            print("   %s: no se marca esta parada" % res.upper(), flush=True)
+    limite = min(a.limite, 90.0)
+    estado = {"hechas": desde - 1}
+
+    def anotar(f):
         nuevo = not os.path.exists(out)
         with open(out, "a", newline="") as h:
             w = csv.DictWriter(h, fieldnames=COLUMNAS)
             if nuevo:
                 w.writeheader()
             w.writerow(f)
-        if res == "cancelada":
-            print("!! Alguien frenó el carro: detengo la vuelta", flush=True)
+
+    def ir(meta):
+        """Como nodo.ir, pero si se cae la navegación espera y reintenta. 'cancelada' (freno) sí detiene todo."""
+        for _ in range(12):
+            res, dur = nodo.ir(meta, limite)
+            if res not in ("sin navegacion", "sin respuesta"):
+                return res, dur
+            print("   %s: espero 10 s a que vuelva la navegación" % res.upper(), flush=True)
+            nodo.espera(lambda: False, 10.0)
+        return res, dur
+
+    def intentar(cands, etiqueta):
+        """Prueba cada pose hasta llegar a una y la marca. True si quedó marcada; None si alguien frenó el carro."""
+        for n_int, meta in enumerate(cands, 1):
+            if n_int > 1:
+                print("   intento %d de %s: (%.2f, %.2f)" % (n_int, etiqueta, meta[0], meta[1]), flush=True)
+            res, dur = ir(meta)
+            nodo.espera(lambda: False, 1.5)              # que termine de frenar
+            f = {c: "" for c in COLUMNAS}
+            f.update(fecha=time.strftime("%Y-%m-%d %H:%M:%S"), meta_x=round(meta[0], 3), meta_y=round(meta[1], 3),
+                     meta_yaw_deg=round(math.degrees(meta[2]), 1), resultado=res, duracion_s=round(dur, 1))
+            if res == "llego" and nodo.pose is not None:
+                estado["hechas"] += 1
+                nombre = "m%d" % estado["hechas"]
+                t_llegada = time.monotonic()
+                senal.avisar(2)
+                print("   >>> MARCA %s: marquen el piso bajo el CENTRO DEL EJE TRASERO. Sigo en %d s <<<" % (nombre, a.pausa), flush=True)
+                nodo.espera(lambda: False, 1.0)
+                x, y, th = nodo.pose
+                puntos[nombre] = [x, y, th]
+                json.dump(puntos, open(ruta_puntos, "w"), indent=1)
+                f.update(marca=nombre, filtro_x=round(x, 3), filtro_y=round(y, 3), filtro_yaw_deg=round(math.degrees(th), 1),
+                         error_creido_m=round(math.hypot(x - meta[0], y - meta[1]), 3))
+                r = ref.medir(nodo, nodo.pose)
+                if r is not None:
+                    (lx, ly, _), sc = r
+                    f.update(lidar_x=round(lx, 3), lidar_y=round(ly, 3), score_lidar=round(sc, 3),
+                             lidar_vs_filtro_m=round(math.hypot(lx - x, ly - y), 3))
+                anotar(f)
+                print("   guardada %s = (%.3f, %.3f, %.0f°)%s" % (nombre, x, y, math.degrees(th),
+                      "; el LiDAR la ve a %.1f cm de ahí" % (100 * f["lidar_vs_filtro_m"]) if f["lidar_vs_filtro_m"] != "" else ""), flush=True)
+                while time.monotonic() - t_llegada < a.pausa:
+                    faltan = a.pausa - (time.monotonic() - t_llegada)
+                    print("   ... %2.0f s" % faltan, flush=True)
+                    nodo.espera(lambda: False, min(5.0, max(faltan, 0.1)))
+                senal.avisar(1)                          # aviso corto: ya me voy
+                return True
+            anotar(f)
+            if res == "cancelada":
+                return None
+            print("   %s: pruebo otro punto del mismo tramo" % res.upper(), flush=True)
+            nodo.espera(lambda: False, 3.0)
+        return False
+
+    frenado = False
+    pendientes = []                                  # tramos donde no se pudo: se reponen al final
+    for k in range(desde, a.n + 1):
+        if estado["hechas"] >= a.n:
             break
-        if res == "sin navegacion" or fallas >= 3:
-            print("!! %s: detengo la vuelta" % ("se perdió la navegación" if res == "sin navegacion" else "3 paradas fallidas seguidas"), flush=True)
-            nodo.parar()
+        print("\n[parada %d de %d] siguiente marca: m%d" % (k, a.n, estado["hechas"] + 1), flush=True)
+        r = intentar(paradas[k - 1], "la parada %d" % k)
+        if r is None:
+            frenado = True
             break
-    print("\n===== %d marcas hechas (m1..m%d). Resultados en %s =====" % (hechas, hechas, out), flush=True)
+        if not r:
+            print("   no llegué a ningún punto de este tramo: la marca se repone más adelante", flush=True)
+            pendientes.append(k)
+    # si faltan marcas, se hacen a medio camino entre paradas (sin regresar mucho)
+    if not frenado and estado["hechas"] < a.n:
+        extra = [1.0 + (L - 2.0) * k / a.n for k in range(max(desde, 1), a.n)]
+        for sk in sorted(extra, key=lambda v: -v):
+            if estado["hechas"] >= a.n:
+                break
+            q = en_arco(sk)
+            if q is None:
+                continue
+            print("\n[repuesto] siguiente marca: m%d" % (estado["hechas"] + 1), flush=True)
+            r = intentar([q], "repuesto")
+            if r is None:
+                frenado = True
+                break
+    if frenado:
+        print("!! Alguien frenó el carro (freno): detengo la vuelta", flush=True)
+        nodo.parar()
+    else:
+        print("\n[regreso a la marca de inicio]", flush=True)
+        res, dur = ir((0.0, 0.0, 0.0))
+        print("   %s en %.0f s: vuelta terminada." % (res.upper(), dur), flush=True)
+    hechas = estado["hechas"]
+    print("\n===== %d marcas en total (m1..m%d). Resultados en %s =====" % (hechas, hechas, out), flush=True)
     if hechas:
         print("Para medir: ./carro.sh metas probar %s --mapa %s" % (" ".join("m%d" % k for k in range(1, hechas + 1)), a.mapa), flush=True)
