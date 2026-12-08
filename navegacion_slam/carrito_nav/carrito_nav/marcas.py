@@ -263,8 +263,9 @@ def marcar(nodo, a, puntos, ruta_puntos):
 
 
 def medir(nodo, a, puntos, nombres):
-    """Recorrido de medición: va a cada marca guardada, se detiene a.pausa s (avisa con las llantas) para medir con
-    cinta del CENTRO DEL EJE TRASERO a la marca del piso, y sigue. No se detiene por fallas; solo con el freno."""
+    """Recorrido de medición: va a cada marca guardada (solo posición, sin exigir orientación) y se detiene para medir
+    con cinta del CENTRO DEL EJE TRASERO a la marca del piso. Con --cinta pregunta el error y lo guarda en el CSV; si no,
+    espera a.pausa s. No se detiene por fallas (si no puede afinar, se mide donde quedó); solo con el freno."""
     base = os.path.expanduser("~/carrito_nav/mapas/%s" % a.mapa)
     ref = ReferenciaLidar(nodo, base)
     print("Esperando a que el carro esté ubicado...", flush=True)
@@ -274,20 +275,24 @@ def medir(nodo, a, puntos, nombres):
             raise SystemExit("!! En 5 minutos el carro no se ubicó (¿navegar corriendo?)")
         nodo.espera(lambda: False, 1.0)
     senal = Senal(nodo)
-    print("Ubicado en (%.2f, %.2f). Voy a: %s. %d s en cada una." % (nodo.pose[0], nodo.pose[1], " ".join(nombres), a.pausa), flush=True)
-    print("Arranco en 10 s: aléjense del carro.", flush=True)
-    senal.avisar(1)
-    nodo.espera(lambda: False, 10.0)
+    print("Ubicado en (%.2f, %.2f). Voy a: %s." % (nodo.pose[0], nodo.pose[1], " ".join(nombres)), flush=True)
+    if a.cinta:
+        input("Enter para arrancar (aléjense del carro)...")
+    else:
+        print("Arranco en 10 s: aléjense del carro.", flush=True)
+        senal.avisar(1)
+        nodo.espera(lambda: False, 10.0)
     out = os.path.expanduser("~/carrito_nav/resultados/medicion_%s.csv" % a.mapa)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     cols = ["fecha", "punto", "meta_x", "meta_y", "resultado", "duracion_s", "filtro_x", "filtro_y", "filtro_yaw_deg",
             "error_creido_m", "lidar_x", "lidar_y", "score_lidar", "error_lidar_m", "error_cinta_m"]
-    limite = min(a.limite, 90.0)
-    hechas = []
+    limite = min(a.limite, 60.0)
+    hechas, cintas = [], []
     for i, nombre in enumerate(nombres, 1):
-        meta = puntos[nombre]
+        q = puntos[nombre]
+        meta = (q[0], q[1], None)
         print("\n[%d/%d] voy a %s (%.2f, %.2f)" % (i, len(nombres), nombre, meta[0], meta[1]), flush=True)
-        for intento in range(1, 4):
+        for intento in (1, 2):
             for _ in range(12):
                 res, dur = nodo.ir(meta, limite)
                 if res not in ("sin navegacion", "sin respuesta"):
@@ -296,8 +301,14 @@ def medir(nodo, a, puntos, nombres):
                 nodo.espera(lambda: False, 10.0)
             if res in ("llego", "cancelada"):
                 break
-            print("   %s (intento %d de 3): lo intento otra vez" % (res.upper(), intento), flush=True)
-            nodo.espera(lambda: False, 2.0)
+            cerca = nodo.pose is not None and math.hypot(nodo.pose[0] - meta[0], nodo.pose[1] - meta[1]) < 0.5
+            if cerca:
+                print("   %s, pero quedó a menos de 50 cm: se mide aquí" % res.upper(), flush=True)
+                res = "cerca"
+                break
+            if intento == 1:
+                print("   %s: lo intento una vez más" % res.upper(), flush=True)
+                nodo.espera(lambda: False, 2.0)
         if res == "cancelada":
             print("!! Alguien frenó el carro (freno): detengo el recorrido", flush=True)
             break
@@ -314,25 +325,40 @@ def medir(nodo, a, puntos, nombres):
                 (lx, ly, _), sc = r
                 f.update(lidar_x=round(lx, 3), lidar_y=round(ly, 3), score_lidar=round(sc, 3),
                          error_lidar_m=round(math.hypot(lx - meta[0], ly - meta[1]), 3))
+        if res in ("llego", "cerca"):
+            hechas.append(nombre)
+        senal.avisar(2)
+        print("   >>> EN %s (%s): MIDAN con cinta del CENTRO DEL EJE TRASERO a la marca %s <<<" % (nombre, res, nombre), flush=True)
+        print("   el carro cree que quedó a %s cm; el LiDAR dice %s cm" % (
+            "%.1f" % (100 * f["error_creido_m"]) if f["error_creido_m"] != "" else "?",
+            "%.1f" % (100 * f["error_lidar_m"]) if f["error_lidar_m"] != "" else "?"), flush=True)
+        if a.cinta:
+            while True:
+                t = input("   Error con cinta para %s, en cm (Enter = no medido): " % nombre).strip().replace(",", ".")
+                try:
+                    if t:
+                        f["error_cinta_m"] = round(float(t) / 100, 4)
+                        cintas.append(float(t))
+                    break
+                except ValueError:
+                    print("   no entendí '%s'; escribe solo el número, p. ej. 4.5" % t)
+            if cintas:
+                print("   guardado. Con cinta van %d marcas: promedio %.1f cm, máximo %.1f cm" % (
+                    len(cintas), sum(cintas) / len(cintas), max(cintas)), flush=True)
+        else:
+            t1 = time.monotonic()
+            while time.monotonic() - t1 < a.pausa:
+                faltan = a.pausa - (time.monotonic() - t1)
+                print("   ... %2.0f s" % faltan, flush=True)
+                nodo.espera(lambda: False, min(5.0, max(faltan, 0.1)))
         nuevo = not os.path.exists(out)
         with open(out, "a", newline="") as h:
             w = csv.DictWriter(h, fieldnames=cols)
             if nuevo:
                 w.writeheader()
             w.writerow(f)
-        if res == "llego":
-            hechas.append(nombre)
-        senal.avisar(2)
-        print("   >>> EN %s (%s): MIDAN con cinta del CENTRO DEL EJE TRASERO a la marca %s. Sigo en %d s <<<"
-              % (nombre, res, nombre, a.pausa), flush=True)
-        print("   el carro cree que quedó a %s cm; el LiDAR dice %s cm" % (
-            "%.1f" % (100 * f["error_creido_m"]) if f["error_creido_m"] != "" else "?",
-            "%.1f" % (100 * f["error_lidar_m"]) if f["error_lidar_m"] != "" else "?"), flush=True)
-        t1 = time.monotonic()
-        while time.monotonic() - t1 < a.pausa:
-            faltan = a.pausa - (time.monotonic() - t1)
-            print("   ... %2.0f s" % faltan, flush=True)
-            nodo.espera(lambda: False, min(5.0, max(faltan, 0.1)))
         senal.avisar(1)
-    print("\n===== Medición: llegó a %d de %d marcas (%s). Datos del carro en %s; anoten ahí el error de la cinta =====" % (
+    print("\n===== Medición: llegó a %d de %d marcas (%s). Guardado en %s =====" % (
         len(hechas), len(nombres), " ".join(hechas), out), flush=True)
+    if cintas:
+        print("Error con cinta: %d marcas, promedio %.1f cm, máximo %.1f cm" % (len(cintas), sum(cintas) / len(cintas), max(cintas)), flush=True)

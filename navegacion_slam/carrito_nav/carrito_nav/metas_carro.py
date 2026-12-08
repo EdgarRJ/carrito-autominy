@@ -19,7 +19,7 @@ import os
 import time
 
 import rclpy
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PointStamped, PoseStamped
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from std_msgs.msg import Bool, Int32, String
@@ -33,6 +33,7 @@ class Metas(Node):
         super().__init__("metas_carro")
         self.pose, self.llego, self.info, self.estado, self.orb = None, None, "", "", -1
         self.pub = self.create_publisher(PoseStamped, "/goal_pose", 10)
+        self.pub_pt = self.create_publisher(PointStamped, "/nav/goal_point", 10)   # meta sin orientación
         self.cancel = self.create_client(Trigger, "/nav/cancelar")
         self.create_subscription(Odometry, "/nav/odom", self.on_odom, 10)
         self.create_subscription(Bool, "/nav/goal_reached", lambda m: setattr(self, "llego", m.data), 10)
@@ -83,12 +84,19 @@ class Metas(Node):
             return "sin navegacion", 0.0
         # El planner también tiene que descubrir este publicador; si se publica al instante, la meta se puede perder.
         self.espera(lambda: False, 1.0)
-        m = PoseStamped()
-        m.header.frame_id = "orb_map"
-        m.pose.position.x, m.pose.position.y = float(meta[0]), float(meta[1])
-        set_quat(m.pose.orientation, meta[2])
-        print("Meta (%.2f, %.2f, %.0f°). El carro está en (%.2f, %.2f, %.0f°)." % (
-            meta[0], meta[1], math.degrees(meta[2]), self.pose[0], self.pose[1], math.degrees(self.pose[2])), flush=True)
+        libre = len(meta) < 3 or meta[2] is None       # solo posición: el carro llega con la orientación que le salga
+        if libre:
+            m, pub = PointStamped(), self.pub_pt
+            m.header.frame_id = "orb_map"
+            m.point.x, m.point.y = float(meta[0]), float(meta[1])
+        else:
+            m, pub = PoseStamped(), self.pub
+            m.header.frame_id = "orb_map"
+            m.pose.position.x, m.pose.position.y = float(meta[0]), float(meta[1])
+            set_quat(m.pose.orientation, meta[2])
+        print("Meta (%.2f, %.2f, %s). El carro está en (%.2f, %.2f, %.0f°)." % (
+            meta[0], meta[1], "sin orientación" if libre else "%.0f°" % math.degrees(meta[2]),
+            self.pose[0], self.pose[1], math.degrees(self.pose[2])), flush=True)
         self.llego, self.info, t0, dicho, envios, t_envio, t_estado = None, "", time.monotonic(), "", 0, -99.0, 0.0
         while time.monotonic() - t0 < limite:
             # se reenvía hasta que el planner conteste (Plan / SIN RUTA); suele tardar 1.5 s
@@ -99,7 +107,7 @@ class Metas(Node):
                 if envios:
                     print("   (el planner no contestó; reenvío la meta)", flush=True)
                 m.header.stamp = self.get_clock().now().to_msg()
-                self.pub.publish(m)
+                pub.publish(m)
                 envios, t_envio = envios + 1, time.monotonic()
             rclpy.spin_once(self, timeout_sec=0.05)
             if self.info and self.info != dicho:
@@ -128,6 +136,7 @@ def main():
     ap.add_argument("--n", type=int, default=None, help="auto: cuántos puntos (10); marcas: cuántas paradas (20)")
     ap.add_argument("--pausa", type=float, default=None, help="marcas: segundos en cada parada (5); medir: (10)")
     ap.add_argument("--separacion", type=float, default=0.6, help="marcas: distancia mínima (m) entre marcas seguidas")
+    ap.add_argument("--cinta", action="store_true", help="medir: en cada marca pregunta el error medido con cinta y lo guarda")
     ap.add_argument("--desde", type=int, default=1, help="marcas: seguir desde esta parada (las anteriores ya se marcaron)")
     ap.add_argument("--vueltas", type=int, default=2, help="auto: cuántas veces se recorren")
     ap.add_argument("--margen", type=float, default=0.75, help="auto: distancia mínima (m) de las metas a cualquier obstáculo")
@@ -145,7 +154,11 @@ def main():
         for k, v in puntos.items():
             print("%-15s x=%.2f y=%.2f %.0f°" % (k, v[0], v[1], math.degrees(v[2])))
         return
-    rclpy.init()
+    try:     # sin el manejador de rclpy, Ctrl+C deja vivo el contexto y se puede cancelar la ruta al salir
+        from rclpy.signals import SignalHandlerOptions
+        rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    except (ImportError, TypeError):
+        rclpy.init()
     n = Metas()
     try:
         if a.accion == "cancelar":
