@@ -1,5 +1,65 @@
 # CONTINUAR — Proyecto final IntRob 2026: navegación autónoma con SLAM (AutoMiny 88)
 
+> ## Estado al 8 de diciembre de 2026, 14:30 (lo más reciente; rama `carro-real`)
+> Para seguir en una sesión nueva: *"lee CONTINUAR.md (sección 8-dic) y sigue con la teoría de errores del reporte"*.
+>
+> **Datos.** Todo lo del 7 y 8 de diciembre está en `reporte/datos/carro_8dic.tar.gz`.
+> Para usarlo: `tar -xzf reporte/datos/carro_8dic.tar.gz -C datos_carro`. Trae:
+> - `mapas/`: el mapa lab8 (`lab8.npz/pgm/yaml`), la capa de muebles (`lab8_inaccesible.npz`), las marcas
+>   (`puntos_lab8.json`) y una copia del mapa vivo del 8-dic.
+> - `resultados/`: `medicion_lab8.csv` (cada llegada), `marcas_lab8.csv` (filtro y LiDAR al hacer cada marca),
+>   `medicion_lab8_resumen.csv`, `planes.csv`, el log de navegación del último recorrido, la corrida del mapeo
+>   (`corrida_20261207_133848`) y las 4 corridas del 8-dic (`orb.txt`, `ekf.txt`, `estado.csv` con la desviación
+>   del filtro). La `fecha` de los CSV es hora de México y coincide con los tiempos epoch de las corridas.
+>
+> **Qué se hizo.**
+> - **Mapa y marcas:** mapa nuevo lab8 (7-dic, con YOLO). Hay 17 marcas en el piso, m1–m17 (no hay m18–m20).
+> - **Recorridos de medición:** `./carro.sh medir --desde 7` va solo a cada marca y se detiene 10 s.
+>   - De m7 a m17 se hicieron 4 recorridos: 31 llegadas (m7–m11: 4 cada una, m13–m17: 2, m12: 1).
+>   - m12 falló 3 veces: el mapa del LiDAR tiene una línea de obstáculo falsa entre m11 y m12.
+>   - Se arregló con la **ruta aprendida** (commit ca761b3): si el carro y la meta están sobre el camino del mapeo,
+>     el planner sigue ese camino en vez de usar RRT*. El último recorrido llegó a **11 de 11**, sin paradas,
+>     retrocesos ni re-planes.
+> - **Errores del último recorrido (cm):**
+>
+>   | Comparación | Promedio | Máximo |
+>   |---|---|---|
+>   | Lo que cree el filtro | 2.8 | 5.0 |
+>   | LiDAR al llegar vs. LiDAR al marcar (la referencia) | 5.3 | 13.1 (m12) |
+>   | LiDAR vs. la marca guardada | 8.3 | 17.6 |
+>
+> - **Sin cinta:** no se pudo medir con cinta porque el error es de pocos cm. Se decidió estimarlo comparando poses.
+>
+> **Teoría de errores (pendiente de escribir en `reporte/reporte.tex`, sección "Real car: navigation").**
+> - **Definición:** el error de cada estimador (filtro, LiDAR, ORB-SLAM3) es la distancia entre su pose al llegar
+>   y su propia pose cuando se hizo la marca.
+> - **Estadísticos:** promedio, desviación estándar, error estándar, intervalo de confianza al 95 % (t de Student),
+>   mediana, RMS y máximo.
+> - **Sistemático contra aleatorio:** proyectar el desplazamiento en el eje del carro (se queda corto o se pasa)
+>   y en el eje lateral.
+> - **Repetibilidad:** desviación dentro de cada marca, agrupada.
+> - **Propagación:** el ruido del LiDAR entra dos veces, una al llegar y otra al marcar.
+> - **Límite:** el LiDAR no es del todo independiente del filtro, porque el filtro también lo usa.
+>
+> **Falta.**
+> 1. **Ruido del LiDAR con el carro quieto**, un minuto sobre una marca. El intento del 8-dic no sirvió porque
+>    el carro ya lo habían movido.
+> 2. **m1–m6** no se midieron en recorrido.
+> 3. **La prueba de la caja inesperada** en la ruta (el reporte la pide).
+> 4. **Los `\PEND` del reporte**: la tabla `tab:real` dice "N of 20", y son 17 marcas. Falta la figura
+>    `real_goals.png`.
+> 5. **El video.**
+>
+> **Cambios en el carro del 8-dic** (ya en git y en el carro):
+> - **Metas de medición:** sin orientación; si no puede afinar, mide donde quedó a menos de 50 cm.
+> - **Velocidad:** crucero 0.09.
+> - **Zonas de alto del follower** (`config/nav.yaml`): 0.38 m adelante y 0.55 m atrás.
+> - **Freno de fábrica:** `brake_distance` se puso en 0.35 m a mano; vuelve a 0.45 m al reiniciar el carro.
+> - **Mando PS5:** sin bloqueo de reversa (`reverse_offset` 0.12).
+>
+> **Cuidado:** al final del 8-dic ORB-SLAM3 no publicaba y el filtro seguía creyendo que el carro estaba en m17.
+> Antes de navegar, confirmar que se ubique.
+
 > Documento de traspaso. Explica el estado del proyecto al **24 de noviembre de 2026, 13:40**, cuando
 > se pausó, para seguir desde otra computadora: la **HP con Ubuntu 22.04**.
 > Si usas Claude Code en la HP, empieza con: *"lee CONTINUAR.md y sigue con los pendientes"*.
