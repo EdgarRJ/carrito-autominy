@@ -1,10 +1,10 @@
 """Vuelta de marcas: el carro da la vuelta al laboratorio solo y se detiene en N puntos para marcar el piso.
 
-  ros2 run carrito_nav metas_carro marcas --mapa lab8 [--n 20] [--pausa 10]      (./carro.sh marcas)
+  ros2 run carrito_nav metas_carro marcas --mapa lab8 [--n 20] [--pausa 5]      (./carro.sh marcas)
 
 1. La vuelta es la misma que se hizo al mapear (la trayectoria del mapeo: por ahí se sabe que el carro cabe), repartida
    en N paradas. Cada parada se ajusta al lugar libre más cercano lejos de muros (LiDAR) y de muebles (/nav/inaccesible).
-2. En cada parada: avisa (mueve las llantas a los lados dos veces, sin avanzar), espera --pausa s (10) para que se marque en el piso el CENTRO DEL EJE TRASERO y guarda dónde cree el
+2. En cada parada: avisa (mueve las llantas a los lados dos veces, sin avanzar), espera --pausa s (5) para que se marque en el piso el CENTRO DEL EJE TRASERO y guarda dónde cree el
    carro que quedó: m1..mN en puntos_<mapa>.json (lo mismo que 'metas guardar') y marcas_<mapa>.csv (filtro y LiDAR).
 3. Al final regresa a la marca de inicio.
 
@@ -140,8 +140,11 @@ def marcar(nodo, a, puntos, ruta_puntos):
         print("Sigo desde la parada %d (m1..m%d ya marcadas)" % (desde, desde - 1), flush=True)
     elif os.path.exists(out):
         os.rename(out, out.replace(".csv", "_%s.csv" % time.strftime("%Y%m%d_%H%M%S")))
-    limite = min(a.limite, 90.0)
+    limite = min(a.limite, 60.0)
     estado = {"hechas": desde - 1}
+    for k in [k for k in puntos if k.startswith("m") and k[1:].isdigit() and int(k[1:]) >= desde]:
+        del puntos[k]                                # marcas de un intento anterior desde aquí: se rehacen
+    json.dump(puntos, open(ruta_puntos, "w"), indent=1)
 
     def anotar(f):
         nuevo = not os.path.exists(out)
@@ -161,9 +164,17 @@ def marcar(nodo, a, puntos, ruta_puntos):
             nodo.espera(lambda: False, 10.0)
         return res, dur
 
+    def ultima():
+        q = puntos.get("m%d" % estado["hechas"])
+        return q if q is not None else None
+
     def intentar(cands, etiqueta):
-        """Prueba cada pose hasta llegar a una y la marca. True si quedó marcada; None si alguien frenó el carro."""
-        for n_int, meta in enumerate(cands, 1):
+        """Prueba cada pose hasta llegar a una y la marca. True si quedó marcada; None si alguien frenó el carro.
+        Nunca marca a menos de 'separacion' m de la marca anterior."""
+        u = ultima()
+        if u is not None:
+            cands = [c for c in cands if math.hypot(c[0] - u[0], c[1] - u[1]) >= a.separacion]
+        for n_int, meta in enumerate(cands[:3], 1):
             if n_int > 1:
                 print("   intento %d de %s: (%.2f, %.2f)" % (n_int, etiqueta, meta[0], meta[1]), flush=True)
             res, dur = ir(meta)
@@ -201,13 +212,20 @@ def marcar(nodo, a, puntos, ruta_puntos):
             if res == "cancelada":
                 return None
             print("   %s: pruebo otro punto del mismo tramo" % res.upper(), flush=True)
-            nodo.espera(lambda: False, 3.0)
+            nodo.espera(lambda: False, 1.0)
         return False
 
     frenado = False
+    u = ultima()
+    if desde > 1 and u is not None and nodo.pose is not None and math.hypot(nodo.pose[0] - u[0], nodo.pose[1] - u[1]) > 0.6:
+        print("\n[voy primero a m%d (%.2f, %.2f), sin marcar]" % (desde - 1, u[0], u[1]), flush=True)
+        res, dur = ir(tuple(u))
+        print("   %s en %.0f s" % (res.upper(), dur), flush=True)
+        if res == "cancelada":
+            frenado = True
     pendientes = []                                  # tramos donde no se pudo: se reponen al final
     for k in range(desde, a.n + 1):
-        if estado["hechas"] >= a.n:
+        if frenado or estado["hechas"] >= a.n:
             break
         print("\n[parada %d de %d] siguiente marca: m%d" % (k, a.n, estado["hechas"] + 1), flush=True)
         r = intentar(paradas[k - 1], "la parada %d" % k)

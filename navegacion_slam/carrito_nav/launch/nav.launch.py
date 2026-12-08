@@ -43,7 +43,9 @@ def montar(ctx):
     if nav:
         nodos += [nodo("planner_node", "planner_nav", res), nodo("follower_node", "follower_nav", res)]
     # lugares inaccesibles (cámara + YOLO): también al mapear, así el mapa nuevo ya sale con sus muebles
-    nodos.append(nodo("inaccesible_node", "inaccesible_nav", {"map_name": g["mapa"]}))
+    # con actualizar:=false (navegar) tampoco se suman obstáculos de la cámara: la gente junto al carro cerraba pasillos
+    nodos.append(nodo("inaccesible_node", "inaccesible_nav",
+                      {"map_name": g["mapa"], "usar_profundidad": not nav or g["actualizar"] == "true"}))
     if g["rviz"] == "true":
         nodos.append(Node(package="rviz2", executable="rviz2", parameters=[sim],
                           arguments=["-d", os.path.join(share, "config", "nav.rviz")]))
