@@ -7,6 +7,7 @@
   ros2 run carrito_nav metas_carro cancelar              detiene el carro
   ros2 run carrito_nav metas_carro auto [--n 10] [--vueltas 2]   prueba automática: elige sus puntos y mide con el LiDAR
   ros2 run carrito_nav metas_carro marcas [--n 20] [--pausa 5]  vuelta al lab con paradas para marcar el piso (m1..mN)
+  ros2 run carrito_nav metas_carro medir --desde 7 [--pausa 10]  va solo a m7, m8, ... y se detiene para medir con cinta
 
 Puntos: ~/carrito_nav/mapas/puntos_<mapa>.json   Resultados: ~/carrito_nav/resultados/metas_medidas.csv
 """
@@ -120,12 +121,12 @@ class Metas(Node):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("accion", choices=["guardar", "lista", "ir", "probar", "cancelar", "auto", "marcas"])
+    ap.add_argument("accion", choices=["guardar", "lista", "ir", "probar", "cancelar", "auto", "marcas", "medir"])
     ap.add_argument("resto", nargs="*")
     ap.add_argument("--mapa", default="lab3")   # el mapa bueno del 4-dic
     ap.add_argument("--limite", type=float, default=180.0, help="segundos máximos por meta")
     ap.add_argument("--n", type=int, default=None, help="auto: cuántos puntos (10); marcas: cuántas paradas (20)")
-    ap.add_argument("--pausa", type=float, default=5.0, help="marcas: segundos detenido en cada parada")
+    ap.add_argument("--pausa", type=float, default=None, help="marcas: segundos en cada parada (5); medir: (10)")
     ap.add_argument("--separacion", type=float, default=0.6, help="marcas: distancia mínima (m) entre marcas seguidas")
     ap.add_argument("--desde", type=int, default=1, help="marcas: seguir desde esta parada (las anteriores ya se marcaron)")
     ap.add_argument("--vueltas", type=int, default=2, help="auto: cuántas veces se recorren")
@@ -136,6 +137,8 @@ def main():
     a.resto += extra
     if a.n is None:
         a.n = 20 if a.accion == "marcas" else 10
+    if a.pausa is None:
+        a.pausa = 10.0 if a.accion == "medir" else 5.0
     ruta = os.path.expanduser("~/carrito_nav/mapas/puntos_%s.json" % a.mapa)
     puntos = json.load(open(ruta)) if os.path.exists(ruta) else {}
     if a.accion == "lista":
@@ -153,6 +156,14 @@ def main():
         elif a.accion == "marcas":
             from .marcas import marcar
             marcar(n, a, puntos, ruta)
+        elif a.accion == "medir":
+            from .marcas import medir
+            nombres = a.resto or sorted((k for k in puntos if k[:1] == "m" and k[1:].isdigit() and int(k[1:]) >= a.desde),
+                                        key=lambda k: int(k[1:]))
+            falta = [k for k in nombres if k not in puntos]
+            if falta or not nombres:
+                raise SystemExit("!! No existen esos puntos: %s" % (", ".join(falta) or "ninguno"))
+            medir(n, a, puntos, nombres)
         elif a.accion == "guardar":
             if not n.espera(lambda: n.pose is not None, 10.0):
                 raise SystemExit("!! No llega /nav/odom: el carro todavía no sabe dónde está.")

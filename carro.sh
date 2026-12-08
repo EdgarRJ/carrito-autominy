@@ -14,7 +14,8 @@
 #   ./carro.sh tablero           tablero en vivo en la terminal: cuaterniones, filtro de Kalman, LiDAR, YOLO y métricas
 #   ./carro.sh monitor           al mapear: avisa en ROJO si ORB-SLAM3 se pierde, si vas rápido, y qué muebles vio YOLO
 #   ./carro.sh automatico        prueba sola: el carro elige 10 puntos, los recorre 2 veces y mide con el LiDAR (ver | parar)
-#   ./carro.sh marcas            vuelta al lab: 20 paradas de 10 s para marcar el piso; guarda m1..m20 (ver | parar)
+#   ./carro.sh marcas            vuelta al lab: 20 paradas de 5 s para marcar el piso; guarda m1..m20 (ver | parar)
+#   ./carro.sh medir --desde 7   va solo a m7, m8, ... y se detiene 10 s en cada una para medir con cinta (ver | parar)
 #   ./carro.sh metas ...         guardar NOMBRE | lista | ir NOMBRE | ir X Y GRADOS | probar A B C
 #   ./carro.sh freno             botón de alto: se deja abierto y con ENTER detiene el carro
 #   ./carro.sh PARAR             lo mismo, una vez (tarda más; puede pedir contraseña)
@@ -27,7 +28,7 @@ CARRO=karr@10.10.10.2
 SSH=(ssh -o ControlMaster=auto -o ControlPath="/tmp/ssh-carro-$USER" -o ControlPersist=300 -o ConnectTimeout=10)
 ORB="$DIR/orbslam3/carro_orbslam.sh"
 MAPA="${2:-lab3}"   # lab3: el mapa bueno del 4-dic (lab quedó partido)
-[[ "$MAPA" =~ ^[A-Za-z0-9_]+$ ]] || [ "$1" = metas ] || [ "$1" = camara ] || [ "$1" = slam ] || [ "$1" = yolo ] || [ "$1" = automatico ] || [ "$1" = marcas ] || { echo "El nombre del mapa solo puede llevar letras, números y _"; exit 1; }
+[[ "$MAPA" =~ ^[A-Za-z0-9_]+$ ]] || [ "$1" = metas ] || [ "$1" = camara ] || [ "$1" = slam ] || [ "$1" = yolo ] || [ "$1" = automatico ] || [ "$1" = marcas ] || [ "$1" = medir ] || { echo "El nombre del mapa solo puede llevar letras, números y _"; exit 1; }
 
 BASE='source /opt/ros/humble/setup.bash; source ~/autominy_ws/install/setup.bash; [ -f ~/orb_ws/install/setup.bash ] && source ~/orb_ws/install/setup.bash
 export ROS_DOMAIN_ID=88 ROS_LOCALHOST_ONLY=0 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
@@ -114,6 +115,31 @@ echo "Vuelta de marcas corriendo EN EL CARRO con el mapa \$m. Avance: ./carro.sh
 FIN
   ;;
   esac ;;
+medir)
+  shift
+  [[ "$*" =~ ^[-A-Za-z0-9_.\ ]*$ ]] || { echo "Opciones no válidas: $*"; exit 1; }
+  case "$1" in
+  ver) remoto <<'FIN'
+tail -n 30 ~/carrito_nav/medir.log 2>/dev/null || echo "Todavía no se ha corrido"
+pgrep -f "[m]etas_carro medir" >/dev/null && echo "(sigue corriendo)" || echo "(ya terminó)"
+FIN
+  ;;
+  parar) remoto <<FIN
+pkill -INT -f "[m]etas_carro medir" && echo "deteniendo el recorrido de medición..."; sleep 3
+$CERO
+echo "velocidad 0 enviada"
+FIN
+  ;;
+  *) remoto <<FIN
+m=\$(pgrep -fa "[n]av.launch.py modo:=navegar" | grep -o "mapa:=[A-Za-z0-9_]*" | head -1 | cut -d= -f2)
+[ -n "\$m" ] || { echo "!! No corre la navegación: primero ./carro.sh navegar lab8, con el carro en la marca de ese mapa"; exit 1; }
+pkill -INT -f "[m]etas_carro (auto|marcas|medir)"; sleep 1
+PYTHONUNBUFFERED=1 setsid nohup env --default-signal=INT ros2 run carrito_nav metas_carro medir --mapa \$m $* > ~/carrito_nav/medir.log 2>&1 < /dev/null &
+sleep 8; tail -n 26 ~/carrito_nav/medir.log
+echo "Recorrido de medición corriendo EN EL CARRO con el mapa \$m. Avance: ./carro.sh medir ver   Detener: ENTER en freno, o ./carro.sh medir parar"
+FIN
+  ;;
+  esac ;;
 automatico)
   shift
   [[ "$*" =~ ^[-A-Za-z0-9_.\ ]*$ ]] || { echo "Opciones no válidas: $*"; exit 1; }
@@ -175,5 +201,5 @@ traer)
   "${SSH[@]}" "$CARRO" 'tar -C ~ -cf - carrito_nav orbslam3/datos' | tar -xmf - -C "$DIR/datos_carro" && find "$DIR/datos_carro" -maxdepth 3 | head -40
   ;;
 restaurar) "$DIR/mapa3d/carro_camara3d.sh" restaurar ;;
-*) sed -n 2,24p "$0"; exit 1 ;;
+*) sed -n 2,25p "$0"; exit 1 ;;
 esac
