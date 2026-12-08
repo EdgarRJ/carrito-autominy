@@ -126,6 +126,7 @@ def main():
     ap.add_argument("--limite", type=float, default=180.0, help="segundos máximos por meta")
     ap.add_argument("--n", type=int, default=None, help="auto: cuántos puntos (10); marcas: cuántas paradas (20)")
     ap.add_argument("--pausa", type=float, default=10.0, help="marcas: segundos detenido en cada parada")
+    ap.add_argument("--desde", type=int, default=1, help="marcas: seguir desde esta parada (las anteriores ya se marcaron)")
     ap.add_argument("--vueltas", type=int, default=2, help="auto: cuántas veces se recorren")
     ap.add_argument("--margen", type=float, default=0.75, help="auto: distancia mínima (m) de las metas a cualquier obstáculo")
     ap.add_argument("--semilla", type=int, default=7, help="auto: otra semilla = otros puntos")

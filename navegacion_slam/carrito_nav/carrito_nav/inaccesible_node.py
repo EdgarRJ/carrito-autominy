@@ -61,7 +61,7 @@ class InaccesibleNode(Node):
         if mapa:
             tray = trayectoria_de_mapeo(mapa)
             if tray is not None:
-                n = self.capa.limpiar_huella(puntos_huella(tray))
+                n = self.capa.limpiar_huella(puntos_huella(tray), 0.35)
                 self.get_logger().info("Por donde pasó el carro al mapear no hay muebles: quité %d celdas" % n)
         self.guardado = self.capa.cambio
         self.huella = None
@@ -109,7 +109,7 @@ class InaccesibleNode(Node):
         self.poses.append(q)
         if self.huella is None or math.hypot(q[1] - self.huella[0], q[2] - self.huella[1]) > 0.05:
             self.huella = q[1:3]
-            self.capa.limpiar_huella(puntos_huella(np.array([q[1:]])))     # donde está el carro no hay mueble
+            self.capa.limpiar_huella(puntos_huella(np.array([q[1:]])), 0.35)     # donde está el carro no hay mueble
 
     def on_depth(self, m):
         self.prof.append((t_de(m.header.stamp), m))

@@ -116,9 +116,13 @@ def marcar(nodo, a, puntos, ruta_puntos):
         print("   m%-3d (%5.2f, %5.2f) %4.0f°" % (i, m[0], m[1], math.degrees(m[2])), flush=True)
     out = os.path.expanduser("~/carrito_nav/resultados/marcas_%s.csv" % a.mapa)
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    if os.path.exists(out):
+    desde = max(1, getattr(a, "desde", 1))
+    if desde > 1:                                    # seguir una vuelta interrumpida: m1..m(desde-1) ya están en el piso
+        print("Sigo desde la parada %d (m1..m%d ya marcadas)" % (desde, desde - 1), flush=True)
+        paradas = paradas[desde - 1:]
+    elif os.path.exists(out):
         os.rename(out, out.replace(".csv", "_%s.csv" % time.strftime("%Y%m%d_%H%M%S")))
-    hechas, fallas = 0, 0
+    hechas, fallas = desde - 1, 0
     for i, meta in enumerate(paradas + [(0.0, 0.0, 0.0)], 1):
         casa = i > len(paradas)
         print("\n[%d/%d] %s" % (i, len(paradas) + 1, "regreso a la marca de inicio" if casa else "parada"), flush=True)

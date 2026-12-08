@@ -2,7 +2,7 @@
 
 Controles (por defecto):
   R2            acelerar (adelante)
-  L2            reversa
+  L2            reversa (con la fuerza extra que necesita el carro: reverse_offset)
   stick izq X   dirección
   mantener L1   hombre muerto: sin L1 presionado se manda velocidad 0
 Si deja de llegar /joy (mando desconectado) se manda velocidad 0.
@@ -22,6 +22,9 @@ class PS5Teleop(Node):
         self.axis_rev = p('axis_reverse', 2).value      # L2
         self.btn_enable = p('button_enable', 4).value   # L1 (-1 = sin hombre muerto)
         self.max_speed = p('max_speed', 0.3).value
+        # el carro necesita más fuerza para ir en reversa que de frente (lo mide 'calibrar': reverse_offset 0.12);
+        # sin esto, con max_speed bajo, L2 no lo mueve
+        self.reverse_offset = p('reverse_offset', 0.12).value
         self.invert_steering = p('invert_steering', False).value
         self.invert_speed = p('invert_speed', False).value
         self.timeout = p('timeout', 0.5).value
@@ -34,7 +37,7 @@ class PS5Teleop(Node):
         self.speed = 0.0
         self.steering = 0.0
         self.last_joy = None
-        self.get_logger().info(f'max_speed={self.max_speed}  (L1 + R2/L2 para moverse)')
+        self.get_logger().info(f'max_speed={self.max_speed}  reverse_offset={self.reverse_offset}  (L1 + R2/L2 para moverse)')
 
     @staticmethod
     def trigger(value):
@@ -45,8 +48,10 @@ class PS5Teleop(Node):
         self.last_joy = self.get_clock().now()
         a, b = msg.axes, msg.buttons
         enabled = self.btn_enable < 0 or (self.btn_enable < len(b) and b[self.btn_enable])
-        speed = self.trigger(a[self.axis_fwd]) - self.trigger(a[self.axis_rev])
-        self.speed = self.max_speed * speed * (-1 if self.invert_speed else 1) if enabled else 0.0
+        v = self.max_speed * (self.trigger(a[self.axis_fwd]) - self.trigger(a[self.axis_rev]))
+        if v < -0.005:
+            v -= self.reverse_offset
+        self.speed = v * (-1 if self.invert_speed else 1) if enabled else 0.0
         self.steering = a[self.axis_steer] * (-1 if self.invert_steering else 1)
 
     def publish(self):

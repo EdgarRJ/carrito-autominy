@@ -19,7 +19,7 @@ mapper_nav:
 
 planner_nav:
   ros__parameters:
-    robot_radius: 0.25
+    robot_radius: 0.20     # 7-dic: con 0.25 la vuelta de lab8 (por donde sí pasó el carro) quedaba cerrada en las esquinas
     time_budget: 1.5
     turn_radius: 0.6
 
