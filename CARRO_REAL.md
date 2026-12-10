@@ -140,6 +140,8 @@ desconocido. Si algo falla la deja vetada y busca otra.
 5. Si ORB-SLAM3 pierde el seguimiento, el carro se detiene; si no se recupera en 4 s, regresa despacio a donde sí
    veía y ya no vuelve a esa meta ni a ese lugar. Si se pierde 3 veces, o sigue perdido 60 s, la exploración termina:
    sigan con el mando.
+6. Si el carro queda **atorado** (3 metas seguidas sin poder moverse, p. ej. de lado en una puerta), la exploración se
+   pausa: sáquenlo con el mando (L1) y luego `./carro.sh explorar continuar`.
 
 Límites: no planea por lo desconocido (por eso avanza de frontera en frontera); la cámara ve solo al frente, así que el
 mapa de ORB-SLAM3 sale mejor si después se recorren los pasillos en el otro sentido. Probado en el simulador

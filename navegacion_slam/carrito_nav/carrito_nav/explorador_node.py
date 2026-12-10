@@ -75,6 +75,8 @@ class Explorador(Node):
         self.orb_max = p("orb_max_s", 60.0).value                  # perdido más que esto: se detiene la exploración
         self.orb_max_veces = p("orb_max_veces", 3).value           # tantas pérdidas: se detiene la exploración
         self.orb_veces = 0
+        self.max_atorado = p("max_atorado", 3).value               # metas seguidas sin poder moverse: pausa y pide ayuda
+        self.atorado = 0
         self.usar_orb = p("usar_orb", True).value
         self.espera_inicial = p("espera_inicial_s", 3.0).value
         self.results_dir = os.path.expanduser(p("results_dir", "~/carrito_nav/resultados").value)
@@ -235,8 +237,12 @@ class Explorador(Node):
         if self.terminando:
             self.vigilar_regreso()
             return
-        if self.meta is not None and not self.vigilar_meta(info, org, res):
-            return            # la meta actual sigue en curso
+        if self.meta is not None:
+            n_vetadas = len(self.vetadas)
+            if not self.vigilar_meta(info, org, res):
+                return        # la meta actual sigue en curso
+            if len(self.vetadas) != n_vetadas or self.pausa:
+                return        # se vetó: elegir en el siguiente ciclo, con las candidatas ya recalculadas
         if not cands:
             self.sin_fronteras += 1
             self.estado = "sin fronteras alcanzables (%d/%d)" % (self.sin_fronteras, self.fin_tras)
@@ -285,14 +291,21 @@ class Explorador(Node):
 
     def cerrar_meta(self, resultado, vetar=False):
         g = self.meta
+        movido = self.recorrido - g["recorrido0"]
         if vetar:
             self.vetadas.append(g["xy"])
             self.metas_mal += 1
         elif resultado == "llegó":
             self.metas_ok += 1
+        # atorado: varias metas seguidas en las que el carro casi no se movió (p. ej. de lado en una puerta)
+        self.atorado = self.atorado + 1 if (vetar and movido < 0.3) else 0
         self.registrar(g, resultado)
         self.get_logger().info("Meta (%.2f, %.2f): %s%s" % (g["xy"][0], g["xy"][1], resultado, " -> vetada" if vetar else ""))
         self.meta = None
+        if self.atorado >= self.max_atorado:
+            self.atorado = 0
+            self.cancelar_ruta()
+            self.pausar("el carro está atorado (%d metas sin poder moverse): sáquenlo con el mando" % self.max_atorado)
         return True
 
     # ---------- ORB-SLAM3 ----------
