@@ -5,6 +5,8 @@
 #   ./carro.sh probar            prueba la navegación completa DENTRO del carro con un simulador (no se mueve)
 #   ./carro.sh calibrar          ruedas en el aire: signos y fuerza de la reversa
 #   ./carro.sh mapear NOMBRE     empieza un mapa nuevo (pide nombre: no se pisa lab3); se maneja con 'mando' desde otra terminal
+#   ./carro.sh explorar NOMBRE   mapa nuevo SIN mando: el carro va solo a las fronteras de lo conocido y al acabar
+#                                regresa y guarda el mapa 2D (ver | pausar | continuar | terminar). Alternativa a 'mapear'
 #   ./carro.sh navegar [mapa]    carga el mapa y espera metas (cerrar antes 'mando')
 #   ./carro.sh rviz              ver el mapa y mandar metas con "2D Goal Pose"
 #   ./carro.sh rviz3d            lo mismo en 3D, con la nube de puntos, keyframes y grafo de ORB-SLAM3 (para el video)
@@ -80,6 +82,19 @@ FIN
 calibrar)  interactivo 'ros2 run carrito_nav calibrar' ;;
 mapear)    [ -n "$2" ] || { echo "Ponle nombre al mapa nuevo, p. ej.: ./carro.sh mapear lab4  (lab3 es el bueno)"; exit 1; }
            "$ORB" mapear "$MAPA" && lanzar_nav mapear && echo "Ahora maneja con 'mando'. Al acabar: ./carro.sh terminar" ;;
+explorar)  case "$2" in
+             pausar|continuar|terminar) remoto <<FIN
+timeout 10 ros2 service call /nav/explorar/$2 std_srvs/srv/Trigger 2>/dev/null | grep -o "message='[^']*'" || echo "!! el explorador no contestó (¿corre ./carro.sh explorar NOMBRE?)"
+FIN
+             ;;
+             ver) remoto <<'FIN'
+grep -a "explorador_nav" ~/carrito_nav/nav.log | tail -15 | sed -E 's/^.*\[explorador_nav\]: //'
+echo "== ahora: $(timeout 6 ros2 topic echo --once /nav/explorador/estado 2>/dev/null | sed -n 's/^data: //p')"
+FIN
+             ;;
+             "") echo "Ponle nombre al mapa nuevo, p. ej.: ./carro.sh explorar lab9"; exit 1 ;;
+             *) "$ORB" mapear "$MAPA" && lanzar_nav explorar && echo "Explorando SOLO: mapa '$MAPA'. Ten abierto ./carro.sh freno (pausa la exploración). Avance: ./carro.sh explorar ver. Al acabar: ./carro.sh terminar" ;;
+           esac ;;
 navegar)   "$ORB" localizar "$MAPA" && lanzar_nav navegar && echo "Cierra 'mando'. Mueve un poco el carro a mano si no se ubica (./carro.sh estado)" ;;
 rviz|rviz3d) [ "$1" = rviz3d ] && cfg=nav_slam3d || cfg=nav_carro
            source "$DIR/carrito_env.sh" >/dev/null; ros2 daemon stop >/dev/null 2>&1; exec ros2 run rviz2 rviz2 -d "$DIR/navegacion_slam/carrito_nav/config/$cfg.rviz" ;;
@@ -187,7 +202,7 @@ FIN
   ;;
 terminar)
   remoto <<FIN
-if pgrep -f "[n]av.launch.py modo:=mapear" >/dev/null; then timeout 20 ros2 service call /nav/guardar_mapa std_srvs/srv/Trigger 2>/dev/null | grep -o "message='[^']*'"
+if pgrep -f "[n]av.launch.py modo:=(mapear|explorar)" >/dev/null; then timeout 20 ros2 service call /nav/guardar_mapa std_srvs/srv/Trigger 2>/dev/null | grep -o "message='[^']*'"
   n=\$(grep -c "Creation of new map with id" ~/orbslam3/datos/orbslam3.log 2>/dev/null)
   [ "\${n:-0}" -gt 1 ] && echo "!!!! ORB-SLAM3 SE PERDIÓ AL MAPEAR (\$n mapas). Este mapa NO sirve para navegar: repítelo con otro nombre" || echo "ORB-SLAM3: un solo mapa, bien"
 fi
@@ -201,5 +216,5 @@ traer)
   "${SSH[@]}" "$CARRO" 'tar -C ~ -cf - carrito_nav orbslam3/datos' | tar -xmf - -C "$DIR/datos_carro" && find "$DIR/datos_carro" -maxdepth 3 | head -40
   ;;
 restaurar) "$DIR/mapa3d/carro_camara3d.sh" restaurar ;;
-*) sed -n 2,25p "$0"; exit 1 ;;
+*) sed -n 2,27p "$0"; exit 1 ;;
 esac

@@ -25,29 +25,15 @@ from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 from .geom import compose, inverse, set_quat, wrap
 
 
-def hall_lab(res=0.05):
-    """Hall de 12 x 8 m: paredes, columnas, mesas y un muro con dos pasos."""
-    nx, ny = int(12 / res), int(8 / res)
-    occ = np.zeros((ny, nx), dtype=bool)
-    t = 3
-    occ[:t, :] = occ[-t:, :] = occ[:, :t] = occ[:, -t:] = True
-
-    def box(x0, y0, x1, y1):
-        occ[int(y0 / res):int(y1 / res), int(x0 / res):int(x1 / res)] = True
-    box(6.0, 0.0, 6.2, 2.5)
-    box(6.0, 3.6, 6.2, 6.4)
-    for cx, cy in [(3.0, 4.0), (9.0, 2.0), (9.0, 5.5)]:
-        box(cx - 0.2, cy - 0.2, cx + 0.2, cy + 0.2)
-    box(1.5, 6.3, 3.5, 7.0)     # mesa
-    box(8.0, 7.0, 11.0, 7.7)    # mesa larga
-    return occ, res
+from .mundos import MUNDOS, casa, hall_lab  # noqa: E402,F401  (prueba_ros importa hall_lab de aquí)
 
 
 class SimNode(Node):
     def __init__(self):
         super().__init__("sim_carrito")
         p = self.declare_parameter
-        self.world, self.res = hall_lab()
+        self.mundo = p("mundo", "hall").value
+        self.world, self.res = MUNDOS[self.mundo]()
         self.wheelbase = 0.255
         self.max_left, self.max_right = 0.50, 0.50
         self.speed_gain = p("speed_gain", 2.0).value     # m/s por unidad normalizada (hardware_calibration del carro)
@@ -89,7 +75,8 @@ class SimNode(Node):
         self.imu_w = 0.0
         self.ahead = self.behind = False
         self.create_timer(0.0101, self.publish_imu)
-        self.get_logger().info("Simulador listo: hall 12x8 m, carro en %s" % (self.init,))
+        self.get_logger().info("Simulador listo: mundo '%s' (%.0f x %.0f m), carro en %s" % (
+            self.mundo, self.world.shape[1] * self.res, self.world.shape[0] * self.res, self.init))
 
     def step(self):
         self.k += 1

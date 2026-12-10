@@ -8,6 +8,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from carrito_nav.ekf import EKF2D  # noqa: E402
+from carrito_nav.explorar import agrupar, candidatas, fronteras, clases, sigue_siendo_frontera  # noqa: E402
 from carrito_nav.grid import GridMap, inflate  # noqa: E402
 from carrito_nav.lidar import sin_carro  # noqa: E402
 from carrito_nav.rrt_star import RRTStar, max_curvature, path_length  # noqa: E402
@@ -188,6 +189,66 @@ def test_inaccesible_silla_vista_con_profundidad():
     capa.guardar(ruta)
     c2 = Capa().cargar(ruta)
     assert (c2.mascara() == g).all() and c2.objetos_vistos()[0][0] == "silla"
+
+
+
+def _dos_cuartos():
+    """Cuarto A (conocido, x < 3 m) y cuarto B (desconocido, x > 3.2 m) unidos por una puerta de 1 m; un pasillo
+    sin salida de 0.30 m (más angosto que el carro) también da a lo desconocido."""
+    res = 0.05
+    occ = np.full((100, 140), -1, dtype=np.int16)      # 7 x 5 m
+    occ[:, :64] = 0
+    occ[:3, :64] = occ[-3:, :64] = occ[:, :3] = 100
+    occ[:, 60:64] = 100                                 # pared entre cuartos en x = 3.0-3.2 m
+    occ[40:60, 60:64] = 0                               # puerta de 1 m (y de 2 a 3 m)
+    occ[80:86, 20:64] = 0                               # pasillo de 0.30 m hacia la derecha...
+    occ[78:80, 20:64] = occ[86:88, 20:64] = 100         # ...con paredes
+    return occ, (0.0, 0.0), res
+
+
+def test_fronteras_y_grupos():
+    occ, org, res = _dos_cuartos()
+    libre, ocupado, desconocido = clases(occ)
+    fr = fronteras(libre, desconocido)
+    assert fr[:, 63].any() and not fr[:, 30].any()    # solo en la orilla de lo conocido
+    grupos = agrupar(fr, min_celdas=4)
+    assert len(grupos) >= 2                           # la puerta y la boca del pasillo
+
+
+def test_candidata_va_a_la_puerta_y_no_al_pasillo_angosto():
+    occ, org, res = _dos_cuartos()
+    c, info = candidatas(occ, org, res, (1.0, 2.5, 0.0))
+    assert c, "sin candidatas"
+    x, y = c[0].meta
+    assert 2.3 < x < 3.0 and 1.9 < y < 3.1, c[0]      # frente a la puerta, del lado conocido
+    # ninguna candidata dentro del pasillo de 0.30 m: el carro (radio 0.20) no cabe
+    assert all(not (1.0 < q.meta[0] < 3.2 and 3.9 < q.meta[1] < 4.4) for q in c)
+    # la meta es navegable y alcanzable por la rejilla
+    i, j = int(y / res), int(x / res)
+    assert info["navegable"][i, j] and np.isfinite(info["dist"][i, j])
+
+
+def test_meta_vetada_y_frontera_descubierta():
+    occ, org, res = _dos_cuartos()
+    c, _ = candidatas(occ, org, res, (1.0, 2.5, 0.0))
+    m = c[0].meta
+    c2, _ = candidatas(occ, org, res, (1.0, 2.5, 0.0), vetadas=[(m[0], m[1], 0.5)])
+    assert all(math.hypot(q.meta[0] - m[0], q.meta[1] - m[1]) >= 0.5 for q in c2)
+    occ2 = occ.copy()
+    occ2[occ2 < 0] = 0                                 # se descubrió todo
+    occ2[:3, :] = occ2[-3:, :] = occ2[:, -3:] = 100
+    c3, info3 = candidatas(occ2, org, res, (1.0, 2.5, 0.0))
+    assert not c3 and not sigue_siendo_frontera(info3, m, org, res)
+
+
+
+def test_explora_hall_completo_sin_ros():
+    """Exploración completa por fronteras en el hall del simulador (sin ROS ni dinámica): debe ver casi todo."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    from explorar_rapido import explorar
+    r = explorar("hall")
+    assert r["cobertura"] >= 0.95 and r["metas"] < 40, (r["cobertura"], r["metas"])
+    print("   hall: %d metas, %.1f m, cobertura %.1f %%" % (r["metas"], r["recorrido_m"], 100 * r["cobertura"]))
 
 
 if __name__ == "__main__":

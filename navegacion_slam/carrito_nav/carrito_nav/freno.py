@@ -18,9 +18,12 @@ class Freno(Node):
         super().__init__("freno_nav")
         self.pub = self.create_publisher(NormalizedSpeedCommand, "/actuators/speed_normalized", 10)
         self.cli = self.create_client(Trigger, "/nav/cancelar")
+        self.explorar = self.create_client(Trigger, "/nav/explorar/pausar")   # el mapeo autónomo no debe seguir solo
 
     def alto(self):
         t0 = time.monotonic()
+        if self.explorar.service_is_ready():
+            self.explorar.call_async(Trigger.Request())
         fut = self.cli.call_async(Trigger.Request()) if self.cli.service_is_ready() else None
         for _ in range(20):
             m = NormalizedSpeedCommand()

@@ -23,6 +23,22 @@ planner_nav:
     time_budget: 1.5
     turn_radius: 0.6
 
+explorador_nav:
+  ros__parameters:
+    # Mapeo autónomo (modo explorar). Las metas van a fronteras: libre conocido junto a desconocido.
+    robot_radius: 0.20           # igual que planner_nav
+    periodo_s: 2.0               # elegir meta cuesta ~0.3 s de CPU
+    min_frontera_m: 0.4          # fronteras más cortas se ignoran (ruido)
+    acercamiento_m: 0.6          # la meta queda a lo más esto de la frontera, en espacio navegable
+    min_dist_m: 0.8
+    peso_giro: 1.0               # una meta justo detrás "cuesta" 1 m más de camino
+    llegada_m: 0.35
+    sin_avance_s: 30.0
+    max_meta_s: 120.0
+    max_total_s: 1200.0          # 20 min
+    volver_inicio: true
+    guardar_al_terminar: true
+
 freno_fabrica:
   ros__parameters:
     # Freno propio del carro, como en el recorrido bueno del 8-dic (11 de 11 marcas): de fábrica brake_distance es

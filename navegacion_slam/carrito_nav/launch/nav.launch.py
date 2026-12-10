@@ -3,6 +3,7 @@
   mapear:   ros2 launch carrito_nav nav.launch.py modo:=mapear  mapa:=lab
             (guardar: ros2 service call /nav/guardar_mapa std_srvs/srv/Trigger)
   navegar:  ros2 launch carrito_nav nav.launch.py modo:=navegar mapa:=lab
+  explorar: ros2 launch carrito_nav nav.launch.py modo:=explorar mapa:=lab   (mapea solo, sin mando: explorador_node)
 En simulación agregar use_sim_time:=true
 """
 import os
@@ -23,8 +24,8 @@ ARGS = {"modo": "mapear", "mapa": "lab", "use_sim_time": "false", "rviz": "false
 def montar(ctx):
     share = get_package_share_directory("carrito_nav")
     g = {k: LaunchConfiguration(k).perform(ctx) for k in ARGS}
-    if g["modo"] not in ("mapear", "navegar"):
-        raise RuntimeError("modo debe ser mapear o navegar")
+    if g["modo"] not in ("mapear", "navegar", "explorar"):
+        raise RuntimeError("modo debe ser mapear, navegar o explorar")
     sim = {"use_sim_time": g["use_sim_time"] == "true"}
     base = [os.path.join(share, "config", "nav.yaml"), sim]
     cal = os.path.expanduser(g["calibracion"])
@@ -45,6 +46,9 @@ def montar(ctx):
                   nodo("freno_fabrica", "freno_fabrica", {})]
     if nav:
         nodos += [nodo("planner_node", "planner_nav", {**res, "map_name": g["mapa"]}), nodo("follower_node", "follower_nav", res)]
+    if g["modo"] == "explorar":     # mapeo autónomo: se mapea como siempre, pero las metas las elige explorador_node
+        nodos += [nodo("planner_node", "planner_nav", {**res, "ruta_aprendida": False}),
+                  nodo("follower_node", "follower_nav", res), nodo("explorador_node", "explorador_nav", res)]
     # lugares inaccesibles (cámara + YOLO): también al mapear, así el mapa nuevo ya sale con sus muebles
     # con actualizar:=false (navegar) tampoco se suman obstáculos de la cámara: la gente junto al carro cerraba pasillos
     nodos.append(nodo("inaccesible_node", "inaccesible_nav",

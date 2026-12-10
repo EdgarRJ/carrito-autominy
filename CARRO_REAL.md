@@ -117,6 +117,28 @@ Si al manejar pasa de 66 seguido, baja `orb_features` a 1000 en `orbslam3/ros2/o
    - Con otro nombre: `navegar lab2`, y `--mapa lab2` al final de `metas` y de `evaluar_carro.py`.
 5. **Guarda:** cierra `mando` (C) y corre `./carro.sh terminar` (A). Tiene que decir `mapa guardado` y `ORB-SLAM3 detenido`.
 
+### Alternativa: mapeo autónomo, sin mando (rama `mapeo-autonomo`, 10-dic)
+
+En vez del paso 4, el carro recorre solo el lugar: va a las **fronteras** (la orilla entre lo ya mapeado y lo que
+falta) hasta que no queda ninguna alcanzable, regresa al inicio y guarda el mapa 2D. Usa el mismo planificador (RRT*),
+el mismo seguidor y **todos los mismos frenos**. Solo elige metas que el carro cabe (radio 0.20 m) y se aleja de lo
+desconocido. Si algo falla la deja vetada y busca otra.
+
+1. Carro en la marca de inicio, con espacio alrededor. Cierra `mando` y abre el **freno** en otra terminal:
+   `./carro.sh freno`. ENTER detiene el carro **y pausa la exploración** (no vuelve a arrancar sola).
+2. Terminal A: `./carro.sh explorar lab9` (nombre nuevo). Terminal B: `./carro.sh rviz`: en naranja las fronteras, en
+   azul las metas posibles, en verde la meta actual y en rojo las vetadas.
+3. Avance: `./carro.sh explorar ver`. Pausa/sigue: `./carro.sh explorar pausar` / `continuar`. Acabar antes:
+   `./carro.sh explorar terminar`.
+4. Al terminar dice `EXPLORACIÓN TERMINADA` con el tiempo, los metros y el área. Luego **`./carro.sh terminar`**, que
+   guarda también el mapa de ORB-SLAM3. Cada meta queda en `resultados/exploracion.csv`.
+5. Si ORB-SLAM3 pierde el seguimiento, el carro se detiene; si no se recupera en 4 s, regresa despacio a donde sí
+   veía. Si sigue perdido 60 s, termina la exploración: llévalo con el mando a un lugar ya visto.
+
+Límites: no planea por lo desconocido (por eso avanza de frontera en frontera); la cámara ve solo al frente, así que el
+mapa de ORB-SLAM3 sale mejor si después se recorren los pasillos en el otro sentido. Probado en el simulador
+(`python3 test/prueba_explorar.py`); en el carro real todavía no.
+
 ## Sesión 2: navegar y medir (2 horas)
 
 1. Pon el carro en la marca de inicio. Terminal A:
