@@ -61,6 +61,13 @@ class Explorador(Node):
         self.max_total_s = p("max_total_s", 1200.0).value
         self.fin_tras = p("fin_tras_evaluaciones", 4).value       # evaluaciones seguidas sin fronteras para terminar
         self.volver_inicio = p("volver_inicio", True).value
+        # Al acabar, regresar por el mismo camino en sentido contrario: la cámara solo ve al frente y ORB-SLAM3 necesita
+        # haber visto cada pasillo en los dos sentidos para ubicarse después (CARRO_REAL.md, paso 4). Si es false,
+        # regresa al inicio por el camino más corto.
+        self.regreso_por_camino = p("regreso_por_el_camino", True).value
+        self.paso_regreso = p("paso_regreso_m", 1.2).value
+        self.max_regreso_s = p("max_regreso_s", 900.0).value
+        self.huella = []               # por dónde pasó (cada 0.4 m), para el regreso
         self.guardar = p("guardar_al_terminar", True).value
         self.orb_gracia = p("orb_gracia_s", 1.5).value
         self.orb_espera = p("orb_espera_s", 4.0).value             # quieto esperando a ORB antes de regresar
@@ -120,6 +127,9 @@ class Explorador(Node):
         if self.prev is not None and self.t0 is not None:
             self.recorrido += math.hypot(self.pose[0] - self.prev[0], self.pose[1] - self.prev[1])
         self.prev = self.pose
+        if self.t0 is not None and not self.terminando and \
+                (not self.huella or math.hypot(self.pose[0] - self.huella[-1][0], self.pose[1] - self.huella[-1][1]) > 0.4):
+            self.huella.append(self.pose[:2])
         if self.orb_bien():
             if not self.orb_poses or math.hypot(self.pose[0] - self.orb_poses[-1][0], self.pose[1] - self.orb_poses[-1][1]) > 0.2:
                 self.orb_poses = (self.orb_poses + [self.pose])[-60:]
@@ -337,11 +347,37 @@ class Explorador(Node):
         if volver and self.inicio is not None and math.hypot(self.inicio[0] - self.pose[0], self.inicio[1] - self.pose[1]) > 0.5:
             self.terminando = True
             self.t_regreso = time.monotonic()
-            self.mandar(Candidata(meta=self.inicio[:2], celdas=0, largo_m=0.0, centro=self.inicio[:2],
-                                  distancia_m=0.0, giro_rad=0.0), tipo="inicio")
-            self.estado = "regresando al inicio"
+            self.regreso = self.puntos_regreso() if self.regreso_por_camino else [self.inicio[:2]]
+            self.get_logger().info("Regreso al inicio %s: %d puntos" % (
+                "por el mismo camino, en sentido contrario" if self.regreso_por_camino else "directo", len(self.regreso)))
+            self.siguiente_regreso()
             return
         self.finalizar()
+
+    def puntos_regreso(self):
+        """La huella al revés, cada paso_regreso m, sin repetir lugares (a menos de 1 m de uno ya elegido)."""
+        out = []
+        for q in reversed(self.huella):
+            if out and math.hypot(q[0] - out[-1][0], q[1] - out[-1][1]) < self.paso_regreso:
+                continue
+            if any(math.hypot(q[0] - r[0], q[1] - r[1]) < 1.0 for r in out[:-1]):
+                continue
+            if math.hypot(q[0] - self.pose[0], q[1] - self.pose[1]) < self.paso_regreso and not out:
+                continue
+            out.append(q)
+        if not out or math.hypot(out[-1][0] - self.inicio[0], out[-1][1] - self.inicio[1]) > 0.3:
+            out.append(self.inicio[:2])
+        return out
+
+    def siguiente_regreso(self):
+        if not self.regreso:
+            self.meta = None
+            return False
+        q = self.regreso.pop(0)
+        self.mandar(Candidata(meta=tuple(q), celdas=0, largo_m=0.0, centro=tuple(q), distancia_m=0.0, giro_rad=0.0),
+                    tipo="regreso")
+        self.estado = "regresando al inicio por el camino (faltan %d puntos)" % (len(self.regreso) + 1)
+        return True
 
     def vigilar_regreso(self):
         g = self.meta
@@ -350,11 +386,18 @@ class Explorador(Node):
             return
         d = math.hypot(g["xy"][0] - self.pose[0], g["xy"][1] - self.pose[1])
         texto, t_info = self.plan_info
-        fin = g["resultado_seguidor"] is not None or d < self.llegada or time.monotonic() - self.t_regreso > self.max_meta_s \
-            or (t_info > g["t"] and texto.startswith("SIN RUTA"))
+        agotado = time.monotonic() - self.t_regreso > self.max_regreso_s
+        fin = g["resultado_seguidor"] is not None or d < self.llegada or time.monotonic() - g["t"] > self.max_meta_s \
+            or (t_info > g["t"] and texto.startswith("SIN RUTA")) or agotado
         if fin:
-            self.registrar(g, "llegó" if d < self.llegada + 0.15 else "no pudo regresar (%.2f m)" % d)
-            if d >= self.llegada + 0.15:
+            ok = d < self.llegada + 0.15
+            if self.regreso and not agotado:
+                if not ok:          # un punto del regreso que no se alcanza: se salta
+                    self.get_logger().info("Regreso: salto el punto (%.2f, %.2f)" % g["xy"])
+                self.siguiente_regreso()
+                return
+            self.registrar(g, "llegó al inicio" if ok else "no pudo regresar (%.2f m)" % d)
+            if not ok:
                 self.cancelar_ruta()
             self.meta = None
             self.finalizar()

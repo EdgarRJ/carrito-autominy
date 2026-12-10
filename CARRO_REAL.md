@@ -130,10 +130,13 @@ desconocido. Si algo falla la deja vetada y busca otra.
    azul las metas posibles, en verde la meta actual y en rojo las vetadas.
 3. Avance: `./carro.sh explorar ver`. Pausa/sigue: `./carro.sh explorar pausar` / `continuar`. Acabar antes:
    `./carro.sh explorar terminar`.
-4. Al terminar dice `EXPLORACIÓN TERMINADA` con el tiempo, los metros y el área. Luego **`./carro.sh terminar`**, que
-   guarda también el mapa de ORB-SLAM3. Cada meta queda en `resultados/exploracion.csv`.
+4. Cuando ya no quedan fronteras, **regresa al inicio por el mismo camino en sentido contrario**, para que ORB-SLAM3
+   vea cada pasillo en los dos sentidos (como pide el paso 4). Luego dice `EXPLORACIÓN TERMINADA` con el tiempo, los
+   metros y el área. Después **`./carro.sh terminar`**, que guarda también el mapa de ORB-SLAM3. Cada meta queda en
+   `resultados/exploracion.csv`.
 5. Si ORB-SLAM3 pierde el seguimiento, el carro se detiene; si no se recupera en 4 s, regresa despacio a donde sí
-   veía. Si sigue perdido 60 s, termina la exploración: llévalo con el mando a un lugar ya visto.
+   veía y ya no vuelve a esa meta ni a ese lugar. Si se pierde 3 veces, o sigue perdido 60 s, la exploración termina:
+   sigan con el mando.
 
 Límites: no planea por lo desconocido (por eso avanza de frontera en frontera); la cámara ve solo al frente, así que el
 mapa de ORB-SLAM3 sale mejor si después se recorren los pasillos en el otro sentido. Probado en el simulador

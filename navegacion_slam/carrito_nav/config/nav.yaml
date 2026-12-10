@@ -37,6 +37,7 @@ explorador_nav:
     max_meta_s: 120.0
     max_total_s: 1200.0          # 20 min
     volver_inicio: true
+    regreso_por_el_camino: true  # regresa por donde vino, en sentido contrario (ORB-SLAM3 ve los pasillos en los dos sentidos)
     guardar_al_terminar: true
 
 freno_fabrica:
