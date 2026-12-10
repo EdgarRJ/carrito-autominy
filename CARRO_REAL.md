@@ -124,6 +124,9 @@ falta) hasta que no queda ninguna alcanzable, regresa al inicio y guarda el mapa
 el mismo seguidor y **todos los mismos frenos**. Solo elige metas que el carro cabe (radio 0.20 m) y se aleja de lo
 desconocido. Si algo falla la deja vetada y busca otra.
 
+0. **Cierren las puertas** del laboratorio (o tápenlas con paredes virtuales: RViz, "Publish Point" a cada lado).
+   Probado sobre el mapa real lab8: dentro del laboratorio no aparecen fronteras falsas, pero sí en las puertas que
+   dan al pasillo, y el carro saldría por ahí. También se puede limitar con `radio_max_m` en `nav.yaml`.
 1. Carro en la marca de inicio, con espacio alrededor. Cierra `mando` y abre el **freno** en otra terminal:
    `./carro.sh freno`. ENTER detiene el carro **y pausa la exploración** (no vuelve a arrancar sola).
 2. Terminal A: `./carro.sh explorar lab9` (nombre nuevo). Terminal B: `./carro.sh rviz`: en naranja las fronteras, en

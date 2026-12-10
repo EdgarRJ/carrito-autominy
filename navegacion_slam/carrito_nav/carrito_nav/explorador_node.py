@@ -59,6 +59,7 @@ class Explorador(Node):
         self.sin_avance_s = p("sin_avance_s", 30.0).value
         self.max_meta_s = p("max_meta_s", 120.0).value
         self.max_total_s = p("max_total_s", 1200.0).value
+        self.radio_max = p("radio_max_m", 0.0).value               # > 0: no ir más lejos que esto del inicio
         self.fin_tras = p("fin_tras_evaluaciones", 4).value       # evaluaciones seguidas sin fronteras para terminar
         self.volver_inicio = p("volver_inicio", True).value
         # Al acabar, regresar por el mismo camino en sentido contrario: la cámara solo ve al frente y ORB-SLAM3 necesita
@@ -224,7 +225,8 @@ class Explorador(Node):
             vetadas = [(x, y, self.radio_veto) for x, y in self.vetadas]
             cands, info = candidatas(occ, org, res, self.pose, radio_carro=self.radio_carro, prohibido=prohibido,
                                      vetadas=vetadas, min_largo=self.min_largo, acercamiento=self.acercamiento,
-                                     min_dist=self.min_dist, peso_giro=self.peso_giro)
+                                     min_dist=self.min_dist, peso_giro=self.peso_giro,
+                                     limite=(self.inicio[0], self.inicio[1], self.radio_max) if self.radio_max > 0 else None)
             self.cache = (clave, self.pose, cands, info)
             self.dibujar(info, org, res, cands)
         else:

@@ -146,7 +146,7 @@ def celda_navegable_cercana(navegable, celda, radio):
 
 def candidatas(occ, origen, res, pose, radio_carro=0.20, prohibido=None, vetadas=(), min_largo=0.4,
                acercamiento=0.6, min_dist=0.8, peso_largo=1.0, tope_largo=3.0, peso_giro=1.0, max_dist=None,
-               min_desconocido=0.3, radio_propio=0.6, peso_camino=0.2):
+               min_desconocido=0.3, radio_propio=0.6, peso_camino=0.2, limite=None):
     """Metas de exploración ordenadas de mejor a peor.
 
     occ: rejilla int (-1..100); origen: (x, y) de la celda [0, 0]; res: m por celda; pose: (x, y, yaw) del carro.
@@ -154,6 +154,7 @@ def candidatas(occ, origen, res, pose, radio_carro=0.20, prohibido=None, vetadas
     vetadas: [(x, y, radio)] metas que ya fallaron.
     min_desconocido: m² mínimos de un hueco desconocido encerrado para que cuente; radio_propio: alrededor del carro no
     hay fronteras (lo que no se ve está bajo el propio carro).
+    limite: (x, y, radio) opcional: no se eligen metas más lejos que radio de (x, y) (p. ej. no salir del laboratorio).
     Devuelve (lista de Candidata, info) con info = dict de máscaras útiles para dibujar y depurar.
     """
     libre, ocupado, desconocido = clases(occ)
@@ -211,6 +212,8 @@ def candidatas(occ, origen, res, pose, radio_carro=0.20, prohibido=None, vetadas
             continue
         meta = xy((v[k], u[k]))
         if max_dist is not None and dd[k] > max_dist:
+            continue
+        if limite is not None and math.hypot(meta[0] - limite[0], meta[1] - limite[1]) > limite[2]:
             continue
         cy, cx = g.mean(axis=0)
         centro = xy((cy, cx))
