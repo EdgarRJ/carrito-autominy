@@ -12,6 +12,7 @@ import os
 
 import rclpy
 from nav_msgs.msg import OccupancyGrid, Odometry
+from std_msgs.msg import Float64MultiArray
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from rclpy.time import Time
@@ -37,6 +38,10 @@ class MapperNode(Node):
         self.max_std = p("max_pose_std", 0.15).value          # no integrar si la pose es dudosa
         self.max_yaw_rate = p("max_yaw_rate", 0.8).value      # no integrar en giros rápidos
         self.max_pose_age = p("max_pose_age", 0.3).value
+        # Con un mapa cargado (navegar): no actualizar si el LiDAR casi no coincide con el mapa guardado: el carro está
+        # mal ubicado y pintaría paredes donde no van (10-dic con lab4: 0.25-0.5).
+        self.min_score = p("min_lidar_score", 0.5).value
+        self.score, self.score_t = None, 0.0
         self.fallback_laser = p("fallback_base_to_laser", [0.14, 0.0, math.pi]).value  # x y yaw (URDF)
         res = p("resolution", 0.05).value
         size = p("size_m", 40.0).value
@@ -61,12 +66,18 @@ class MapperNode(Node):
         self.pub = self.create_publisher(OccupancyGrid, "/nav/map", latched)
         self.create_subscription(Odometry, p("odom_topic", "/nav/odom").value, self.on_odom, 20)
         self.create_subscription(LaserScan, p("scan_topic", "/sensors/scan").value, self.on_scan, qos_profile_sensor_data)
+        self.create_subscription(Float64MultiArray, "/nav/ekf_info", self.on_info, 10)
+        self.cargado = bool(load)
         self.create_service(Trigger, "/nav/guardar_mapa", self.on_save)
         self.create_timer(1.0 / p("publish_hz", 1.0).value, self.publish)
         self.publish()
         if load:
             self.ref_pub = self.create_publisher(OccupancyGrid, "/nav/map_ref", latched)
             self.ref_pub.publish(self.grid_msg())
+
+    def on_info(self, m):
+        if len(m.data) > 6:
+            self.score, self.score_t = float(m.data[6]), self.get_clock().now().nanoseconds * 1e-9
 
     def on_odom(self, m):
         now = Time.from_msg(m.header.stamp).nanoseconds * 1e-9
@@ -102,6 +113,8 @@ class MapperNode(Node):
             return
         age = (self.get_clock().now() - self.pose_time).nanoseconds * 1e-9
         if age > self.max_pose_age or self.pose_std > self.max_std or abs(self.yaw_rate) > self.max_yaw_rate:
+            return
+        if self.cargado and self.score is not None and self.score < self.min_score:
             return
         # Quieto, el mismo escaneo repetido no aporta: solo uno cada medio segundo
         now, q = self.get_clock().now().nanoseconds * 1e-9, self.last_used

@@ -73,7 +73,8 @@
 >   (brake_distance 0.35: ~23 cm adelante, ~41 cm atrás). El 10-dic se probaron 25 cm por lado y el carro se pegaba a los
 >   objetos: se revirtió a las zonas del 8-dic.
 > - **10-dic, prueba del usuario (con lab4):** la vuelta larga y los trabones venían sobre todo de que `navegar` actualizaba
->   el mapa con la cámara (ahora `actualizar` es false por defecto) y del mando abierto mandando ceros (ahora se calla sin L1).
+>   el mapa con la cámara (ahora la cámara no suma obstáculos al navegar: `profundidad:=false`; el LiDAR sí corrige el mapa
+>   en vivo, `actualizar:=true`, salvo si el carro está mal ubicado) y del mando abierto mandando ceros (ahora se calla sin L1).
 > - **10-dic, maniobras:** rampa al acelerar, 0.5 s quieto antes de cambiar de sentido, tope con `/sensors/speed`
 >   (0.25 m/s siguiendo, 0.15 al maniobrar) y `reverse_speed` 0.06. Pendiente probarlo en el carro.
 > - **Mando PS5:** sin bloqueo de reversa (`reverse_offset` 0.12).

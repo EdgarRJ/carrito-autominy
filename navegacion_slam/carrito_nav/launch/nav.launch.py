@@ -15,9 +15,10 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 ARGS = {"modo": "mapear", "mapa": "lab", "use_sim_time": "false", "rviz": "false",
-        # actualizar (solo navegar): false = el mapa guardado no cambia y la cámara no suma obstáculos. 8 y 10-dic: con
-        # true, la gente y lo que veía la cámara iban cerrando pasillos y el carro daba vueltas largas.
-        "resultados": "~/carrito_nav/resultados", "actualizar": "false",
+        # Al navegar (10-dic tarde): actualizar = el LiDAR va corrigiendo el mapa en vivo (paredes que faltaron al mapear;
+        # la gente se borra sola al moverse) y no lo hace si el carro está mal ubicado. profundidad = la cámara suma lo
+        # que ve a los lugares inaccesibles: apagada, porque ahí la gente se queda marcada y cerraba pasillos (8 y 10-dic).
+        "resultados": "~/carrito_nav/resultados", "actualizar": "true", "profundidad": "false",
         "calibracion": "~/carrito_nav/calibracion.yaml"}   # si existe, manda sobre nav.yaml (solo en el carro)
 
 
@@ -52,7 +53,7 @@ def montar(ctx):
     # lugares inaccesibles (cámara + YOLO): también al mapear, así el mapa nuevo ya sale con sus muebles
     # con actualizar:=false (navegar) tampoco se suman obstáculos de la cámara: la gente junto al carro cerraba pasillos
     nodos.append(nodo("inaccesible_node", "inaccesible_nav",
-                      {"map_name": g["mapa"], "usar_profundidad": not nav or g["actualizar"] == "true"}))
+                      {"map_name": g["mapa"], "usar_profundidad": not nav or g["profundidad"] == "true"}))
     if g["rviz"] == "true":
         nodos.append(Node(package="rviz2", executable="rviz2", parameters=[sim],
                           arguments=["-d", os.path.join(share, "config", "nav.rviz")]))

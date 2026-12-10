@@ -72,6 +72,7 @@ class InaccesibleNode(Node):
         self.piso = (0.0, 0.0, 0.0)
         self.prof = collections.deque(maxlen=30)       # (t, msg)
         self.poses = collections.deque(maxlen=600)     # (t, x, y, yaw)
+        self.camino = []                               # (x, y, yaw) cada 10 cm de esta sesión: por ahí sí se pasa
         self.personas = (0.0, [])                      # (t, cajas) de la última detección de YOLO
         self.clic = None
         self.n_prof = self.n_det = self.n_sin_pose = 0
@@ -92,6 +93,7 @@ class InaccesibleNode(Node):
         self.create_subscription(PointStamped, "/clicked_point", self.on_clic, 10)
         self.create_subscription(PointStamped, "/nav/inaccesible_meta", self.on_falla, 10)
         self.create_service(Trigger, "/nav/inaccesible_borrar", self.on_borrar)
+        self.create_service(Trigger, "/nav/inaccesible_limpiar_camino", self.on_limpiar_camino)
         self.create_timer(1.0 / max(self.hz, 0.1), self.procesar_profundidad)
         self.create_timer(1.0, self.publicar)
         self.create_timer(15.0, self.reportar)
@@ -110,6 +112,8 @@ class InaccesibleNode(Node):
         if self.huella is None or math.hypot(q[1] - self.huella[0], q[2] - self.huella[1]) > 0.05:
             self.huella = q[1:3]
             self.capa.limpiar_huella(puntos_huella(np.array([q[1:]])), 0.35)     # donde está el carro no hay mueble
+        if not self.camino or math.hypot(q[1] - self.camino[-1][0], q[2] - self.camino[-1][1]) > 0.10:
+            self.camino.append(q[1:])
 
     def on_depth(self, m):
         self.prof.append((t_de(m.header.stamp), m))
@@ -214,6 +218,14 @@ class InaccesibleNode(Node):
     def on_falla(self, m):
         self.capa.falla(m.point.x, m.point.y)
         self.get_logger().info("Meta inaccesible marcada en (%.2f, %.2f)" % (m.point.x, m.point.y))
+
+    def on_limpiar_camino(self, _req, res):
+        """Borra la capa sobre todo el camino que recorrió el carro en esta sesión. La cámara marca lo que ve después
+        sobre ese camino (casi siempre gente detrás del carro) y le tapaba el regreso al mapeo autónomo (10-dic)."""
+        n = self.capa.limpiar_huella(puntos_huella(np.array(self.camino)), 0.35) if self.camino else 0
+        res.success, res.message = True, "camino recorrido despejado: %d celdas (%d puntos)" % (n or 0, len(self.camino))
+        self.get_logger().info(res.message)
+        return res
 
     def on_borrar(self, _req, res):
         self.capa.borrar()

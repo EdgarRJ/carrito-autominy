@@ -145,7 +145,10 @@ desconocido. Si algo falla la deja vetada y busca otra.
 
 Límites: no planea por lo desconocido (por eso avanza de frontera en frontera); la cámara ve solo al frente, así que el
 mapa de ORB-SLAM3 sale mejor si después se recorren los pasillos en el otro sentido. Probado en el simulador
-(`python3 test/prueba_explorar.py`); en el carro real todavía no.
+(`python3 test/prueba_explorar.py`) y una vez en el carro (10-dic, mapa `auto2`): el laboratorio en 5.5 min y 32 m. Ese
+día el regreso se atoró (la cámara había marcado gente sobre el camino de ida); ahora despeja el camino recorrido,
+reintenta 3 veces y, si no puede, se pausa con el mapa ya guardado. Al navegar con un mapa así, el LiDAR completa en vivo
+las paredes que quedaron débiles.
 
 ## Sesión 2: navegar y medir (2 horas)
 

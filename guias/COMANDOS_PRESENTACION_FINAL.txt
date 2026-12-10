@@ -103,3 +103,4 @@ nmcli con up wls-Robotica
 # Va y viene en una puerta        -> ENTER en el freno, sacarlo con el mando (L1), mandar la meta otra vez
 # Se para con una persona cerca   -> es YOLO: cerrarlo
 # explorar: PAUSADO ... atorado   -> sacarlo con el mando y ./carro.sh explorar continuar
+# explorar: no encuentro camino de regreso -> el mapa ya esta guardado: quitar lo que estorbe y continuar, o ./carro.sh terminar

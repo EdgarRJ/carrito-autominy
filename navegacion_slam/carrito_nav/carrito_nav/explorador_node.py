@@ -115,6 +115,9 @@ class Explorador(Node):
         self.st_pub = self.create_publisher(String, "/nav/explorador/estado", 10)
         self.cancel = self.create_client(Trigger, "/nav/cancelar")
         self.guardar_cli = self.create_client(Trigger, "/nav/guardar_mapa")
+        self.limpiar_cli = self.create_client(Trigger, "/nav/inaccesible_limpiar_camino")
+        self.reintentos_regreso = p("reintentos_regreso", 3).value
+        self.espera_regreso_s = p("espera_regreso_s", 4.0).value
         self.create_service(Trigger, "/nav/explorar/pausar", self.srv_pausar)
         self.create_service(Trigger, "/nav/explorar/continuar", self.srv_continuar)
         self.create_service(Trigger, "/nav/explorar/terminar", self.srv_terminar)
@@ -363,6 +366,8 @@ class Explorador(Node):
         if volver and self.inicio is not None and math.hypot(self.inicio[0] - self.pose[0], self.inicio[1] - self.pose[1]) > 0.5:
             self.terminando = True
             self.t_regreso = time.monotonic()
+            self.guardar_mapa("antes de regresar")      # si algo sale mal en el regreso, el mapa ya está guardado
+            self.limpiar_camino()
             self.regreso = self.puntos_regreso() if self.regreso_por_camino else [self.inicio[:2]]
             self.get_logger().info("Regreso al inicio %s: %d puntos" % (
                 "por el mismo camino, en sentido contrario" if self.regreso_por_camino else "directo", len(self.regreso)))
@@ -385,6 +390,16 @@ class Explorador(Node):
             out.append(self.inicio[:2])
         return out
 
+    def limpiar_camino(self):
+        """Por donde ya pasó el carro se puede pasar: borra lo que la cámara marcó después sobre ese camino."""
+        if self.limpiar_cli.service_is_ready():
+            self.limpiar_cli.call_async(Trigger.Request())
+
+    def guardar_mapa(self, cuando):
+        if self.guardar and self.guardar_cli.service_is_ready():
+            f = self.guardar_cli.call_async(Trigger.Request())
+            f.add_done_callback(lambda r: self.get_logger().info("Mapa 2D (%s): %s" % (cuando, r.result().message if r.result() else "?")))
+
     def siguiente_regreso(self):
         if not self.regreso:
             self.meta = None
@@ -400,6 +415,14 @@ class Explorador(Node):
         if g is None:
             self.finalizar()
             return
+        if g.get("espera_hasta"):
+            if time.monotonic() < g["espera_hasta"]:
+                return
+            k = g["intentos"]
+            self.mandar(g["cand"], tipo="regreso")      # mismo punto, otra vez
+            self.meta["intentos"] = k
+            self.estado = "regresando al inicio por el camino: reintento %d de %d" % (k, self.reintentos_regreso)
+            return
         d = math.hypot(g["xy"][0] - self.pose[0], g["xy"][1] - self.pose[1])
         texto, t_info = self.plan_info
         agotado = time.monotonic() - self.t_regreso > self.max_regreso_s
@@ -407,15 +430,30 @@ class Explorador(Node):
             or (t_info > g["t"] and texto.startswith("SIN RUTA")) or agotado
         if fin:
             ok = d < self.llegada + 0.15
+            if not ok and not agotado and g.get("intentos", 0) < self.reintentos_regreso:
+                # sin ruta o atorado: casi siempre algo pasajero (gente junto al carro). Se despeja el camino
+                # recorrido, se espera y se vuelve a intentar el mismo punto.
+                self.cancelar_ruta()
+                self.limpiar_camino()
+                g["intentos"] = g.get("intentos", 0) + 1
+                g["espera_hasta"] = time.monotonic() + self.espera_regreso_s
+                self.get_logger().info("Regreso: no llego a (%.2f, %.2f); espero %.0f s y reintento (%d de %d)" % (
+                    g["xy"][0], g["xy"][1], self.espera_regreso_s, g["intentos"], self.reintentos_regreso))
+                self.estado = "regresando: espero y reintento (%d de %d)" % (g["intentos"], self.reintentos_regreso)
+                return
             if self.regreso and not agotado:
                 if not ok:          # un punto del regreso que no se alcanza: se salta
                     self.get_logger().info("Regreso: salto el punto (%.2f, %.2f)" % g["xy"])
                 self.siguiente_regreso()
                 return
             self.registrar(g, "llegó al inicio" if ok else "no pudo regresar (%.2f m)" % d)
+            self.meta = None
             if not ok:
                 self.cancelar_ruta()
-            self.meta = None
+                self.terminando = False
+                self.pausar("no encuentro camino de regreso al inicio (a %.1f m). El mapa ya está guardado: quiten lo "
+                            "que estorbe o llévenlo con el mando, y ./carro.sh explorar continuar (o ./carro.sh terminar)" % d)
+                return
             self.finalizar()
 
     def finalizar(self):
@@ -432,9 +470,7 @@ class Explorador(Node):
         self.get_logger().info(
             "EXPLORACIÓN TERMINADA (%s): %.0f s, %.1f m recorridos, %.1f m² libres y %.1f m² ocupados conocidos, "
             "%d metas alcanzadas, %d vetadas" % (self.resumen["motivo"], dur, self.recorrido, libre, ocup, self.metas_ok, self.metas_mal))
-        if self.guardar and self.guardar_cli.service_is_ready():
-            f = self.guardar_cli.call_async(Trigger.Request())
-            f.add_done_callback(lambda r: self.get_logger().info("Mapa 2D: " + (r.result().message if r.result() else "?")))
+        self.guardar_mapa("al terminar")
         self.get_logger().info("Para guardar también el mapa de ORB-SLAM3 y cerrar: ./carro.sh terminar")
 
     # ---------- registro y RViz ----------

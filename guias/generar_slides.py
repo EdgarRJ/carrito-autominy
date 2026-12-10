@@ -117,13 +117,13 @@ slide("1", "Decide el mapa de la demo",
             ("El mapa nuevo dice «ORB-SLAM3 SE PERDIÓ»", "Repítanlo con otro nombre (lab10), más despacio"))
       + p("Con un mapa nuevo: guarden 3 o 4 puntos con nombre para la demo (<code>metas guardar p1 --mapa lab9</code>) y usen <code>--mapa lab9</code> en todo."),
       t("A", "# mapa nuevo con el mando (terminal C: mando max_speed:=0.12)\n./carro.sh mapear lab9\n./carro.sh terminar\n\n# o el mapa nuevo SOLO (sin mando)\n./carro.sh explorar lab9\n./carro.sh explorar ver\n./carro.sh terminar"))
-slide("1", "Prueben el mapeo autónomo", p("Es <b>nuevo</b>: probado en simulación (5 cuartos: 99.9 % del área, 11 min con el regreso), todavía no en el carro. Pruébenlo la víspera en una parte cerrada del laboratorio.")
+slide("1", "Prueben el mapeo autónomo", p("Probado en simulación (5 cuartos: 99.9 % del área) y <b>una vez en el carro (10-dic): mapeó el laboratorio solo en 5.5 min</b> (32 m). El regreso se atoró y ya se corrigió: pruébenlo otra vez la víspera, con las puertas cerradas.")
       + chk("<b>Puertas cerradas</b> (o tapadas con pared virtual: en RViz, <b>Publish Point</b> en cada orilla)", "Mando cerrado; freno " + L("D") + " abierto",
             "Carro en una marca nueva, con espacio alrededor")
       + t("A", "./carro.sh explorar prueba1\n./carro.sh explorar ver\n./carro.sh explorar pausar\n./carro.sh explorar continuar\n./carro.sh terminar"),
       lista("Va solo a las <b>fronteras</b> (orilla entre lo conocido y lo que falta). En RViz: naranja = fronteras, azul = metas posibles, verde = la meta, rojo = vetadas.",
             "Si no quedan fronteras, <b>regresa por el mismo camino en sentido contrario</b> (así ORB-SLAM3 ve los pasillos en los dos sentidos) y guarda.",
-            "Si ORB-SLAM3 se pierde 3 veces, o el carro queda atorado, <b>se pausa</b> y pide el mando.")
+            "Si en el regreso no encuentra camino, espera y reintenta 3 veces; si no, <b>se pausa</b> con el mapa ya guardado. También se pausa si ORB-SLAM3 se pierde 3 veces o si queda atorado.")
       + ojo("Solo entra a la demo (etapa 4, minuto 16) si aquí funcionó. Si no, se muestra la figura del simulador."), "ancha")
 
 # ============================================================== 2. MONTAJE
@@ -232,14 +232,15 @@ slide("4", "Minutos 16–18 (opcional): el carro mapea solo",
       p("<b>Solo si funcionó en el ensayo.</b> Muestra que ya no hace falta manejar con el mando para hacer el mapa.")
       + t("A", "./carro.sh terminar\n./carro.sh explorar demo1\n./carro.sh explorar ver")
       + lista("En RViz: el mapa nuevo crece; naranja = fronteras, verde = a dónde va.", "A los 2 minutos: ENTER en " + L("D") + " (se pausa) y <code>./carro.sh explorar terminar</code>.")
-      + di("«Busca la orilla entre lo que ya conoce y lo que no (exploración por fronteras, Yamauchi 1997), va ahí con el mismo planificador y repite. En simulación mapeó 5 cuartos solo, 99.9 % del área; con el regreso, en 11 minutos.»")
+      + di("«Busca la orilla entre lo que ya conoce y lo que no (exploración por fronteras, Yamauchi 1997), va ahí con el mismo planificador y repite. En el carro mapeó este laboratorio solo en cinco minutos y medio; en simulación, 5 cuartos con 99.9 % del área.»")
       + ojo("Para volver a navegar después: <code>./carro.sh terminar</code> y <code>./carro.sh navegar lab8</code> (1 minuto)."),
       fig("f_explorar_sim.png", "Simulación: departamento de 5 cuartos mapeado solo. Rojo: las paredes reales; gris: el mapa que hizo."))
 slide("4", "Minutos 18–20: resultados y cierre",
       tabla(("Prueba", "Resultado"), ("Gazebo, 20 metas", "<b>20 de 20</b>, 3.4 cm de error real en promedio"),
             ("Carro, 4-dic (mapa lab3)", "4 de 4 metas"), ("Carro, 8-dic (mapa lab8): fue solo a las marcas", "<b>11 de 11</b>, m7 a m17, sin paradas ni retrocesos"),
             ("Error al llegar (8-dic)", "El carro cree 2.8 cm; el LiDAR contra lo que midió al marcar, 5.3 cm (máx. 13 cm)"),
-            ("Mapeo autónomo (simulación)", "99.9 % del área de 5 cuartos, sin mando (11 min con el regreso)"))
+            ("Mapeo autónomo (simulación)", "99.9 % del área de 5 cuartos, sin mando (11 min con el regreso)"),
+            ("Mapeo autónomo en el carro (10-dic)", "El laboratorio en <b>5.5 min</b> y 32 m, sin mando"))
       + di("«La cinta no alcanzó a medir errores tan chicos: la referencia fue el LiDAR, comparando dónde quedó el carro con dónde estaba cuando hicimos la marca.»")
       + p("Cierre: «Gracias. ¿Preguntas?»"), fig("f_lab8_marcas.png"))
 
@@ -251,7 +252,7 @@ slide("5", "Del simulador al carro: lo que aprendimos",
             ("El carro guarda la última velocidad", "Si se cae la WiFi seguiría andando", "Vigilante a bordo: lo detiene en 0.5 s"),
             ("ORB-SLAM3 se perdió en una vuelta rápida", "El mapa quedó partido en dos", "Mapear despacio; aviso en <code>estado</code>"),
             ("Una línea falsa en el mapa del LiDAR", "No pasaba de m11 a m12", "Ruta aprendida: si ya pasó por ahí al mapear, sigue ese camino"),
-            ("La gente y la cámara sumaban obstáculos", "Cerraban pasillos y daba vueltas largas", "Al navegar, el mapa no cambia"),
+            ("La gente y la cámara sumaban obstáculos", "Cerraban pasillos y daba vueltas largas", "Al navegar solo el LiDAR corrige el mapa (la gente se borra al moverse)"),
             ("El mando mandaba ceros todo el tiempo", "Avanzaba a tirones con el mando abierto", "El mando se calla sin L1"))
       + di("«La simulación puede ser exacta en geometría y aun así esconder problemas de señales, tiempos y motores.»"), "", "sola")
 slide("5", "Qué es nuestro y qué usamos", tabla(("Parte", "De dónde viene"),
@@ -274,9 +275,9 @@ slide("6", "Preguntas probables (2 de 2)", tabla(("Pregunta", "Respuesta corta")
             ("¿Cómo saben que llega bien?", "En Gazebo contra la posición verdadera (3.4 cm). En el carro, marcas en el piso: el 8-dic 11 de 11; el LiDAR dice 5.3 cm en promedio"),
             ("¿Usan marcas o códigos en el piso?", "No. La cinta es solo para que nosotros midamos"),
             ("¿Dónde está la IA / PyTorch?", "YOLO11 en la laptop: frena ante personas y marca muebles que el LiDAR no ve"),
-            ("¿Cómo hace el mapa solo?", "Exploración por fronteras: va a la orilla de lo conocido, mira, y repite; al final regresa por el mismo camino"),
+            ("¿Cómo hace el mapa solo?", "Exploración por fronteras: va a la orilla de lo conocido, mira, y repite; al final regresa por el mismo camino. En el carro mapeó el laboratorio en 5.5 min"),
             ("¿Qué no funciona todavía?", "La orientación final no es precisa; RRT* a veces traza curvas más cerradas de lo que gira el carro (en puertas); el mapeo autónomo no se ha probado tanto en el carro"),
-            ("¿Qué harían con más tiempo?", "Un planificador que respete el radio de giro desde el principio y actualizar el mapa cuando cambian los muebles")), "", "sola")
+            ("¿Qué harían con más tiempo?", "Un planificador que respete el radio de giro desde el principio, y que el mapeo autónomo vuelva a mirar las paredes que vio pocas veces")), "", "sola")
 
 # ============================================================== ?. SI ALGO FALLA
 slide("?", "Si algo falla", tabla(("Qué pasa", "Qué hacer"),
@@ -289,6 +290,7 @@ slide("?", "Si algo falla", tabla(("Qué pasa", "Qué hacer"),
             ("Va y viene en una puerta", "ENTER en " + L("D") + ", sácalo con el mando (L1) y manda la meta otra vez"),
             ("Se detiene con una persona cerca", "Es YOLO: ciérralo"),
             ("explorar: «PAUSADO … atorado»", "Sácalo con el mando y <code>./carro.sh explorar continuar</code>"),
+            ("explorar: «no encuentro camino de regreso»", "El mapa ya está guardado: quiten lo que estorbe y <code>explorar continuar</code>, o <code>./carro.sh terminar</code>"),
             ("Batería baja (va lento o no retrocede)", "Cambia la batería; luego <code>navegar lab8</code> otra vez")), "", "sola")
 slide("?", "Al terminar", t("A", "./carro.sh terminar\n./carro.sh traer\n./carro.sh restaurar\nnmcli con up wls-Robotica"),
       chk("Dijo «navegación cerrada» y «ORB-SLAM3 detenido»", "Se copiaron los datos a la laptop (<code>traer</code>)", "Cámara restaurada para los demás equipos (<code>restaurar</code>)", "Carro apagado y cargando")
