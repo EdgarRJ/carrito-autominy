@@ -67,8 +67,10 @@ try:
     n.create_subscription(Odometry, "/sim/ground_truth",
                           lambda m: E["gt"].append((m.pose.pose.position.x, m.pose.pose.position.y)), 10)
     t0 = time.monotonic()
-    while time.monotonic() - t0 < A.limite and E["estado"] != "terminado":
+    while time.monotonic() - t0 < A.limite and E["estado"] != "terminado" and not E["estado"].startswith("PAUSADO"):
         rclpy.spin_once(n, timeout_sec=0.2)
+    if E["estado"].startswith("PAUSADO"):
+        print("   se pausó solo (en el carro real, aquí lo sacan con el mando): " + E["estado"], flush=True)
     dur = time.monotonic() - t0
     fin = E["estado"] == "terminado"
     for _ in range(25):                 # que alcance a guardar el mapa

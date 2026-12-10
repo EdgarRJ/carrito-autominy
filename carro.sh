@@ -18,7 +18,7 @@
 #   ./carro.sh automatico        prueba sola: el carro elige 10 puntos, los recorre 2 veces y mide con el LiDAR (ver | parar)
 #   ./carro.sh marcas            vuelta al lab: 20 paradas de 5 s para marcar el piso; guarda m1..m20 (ver | parar)
 #   ./carro.sh medir --desde 7   va solo a m7, m8, ... y se detiene 10 s en cada una para medir con cinta (ver | parar)
-#   ./carro.sh metas ...         guardar NOMBRE | lista | ir NOMBRE | ir X Y GRADOS | probar A B C
+#   ./carro.sh metas ...         guardar NOMBRE | lista | ir NOMBRE | ir X Y [GRADOS] | probar A B C  (--mapa lab8)
 #   ./carro.sh freno             botón de alto: se deja abierto y con ENTER detiene el carro
 #   ./carro.sh PARAR             lo mismo, una vez (tarda más; puede pedir contraseña)
 #   ./carro.sh estado            qué está corriendo, estado de ORB-SLAM3, filtro y batería

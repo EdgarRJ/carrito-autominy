@@ -260,7 +260,7 @@ class Explorador(Node):
         self.goal_pub.publish(msg)
         d0 = math.hypot(c.meta[0] - self.pose[0], c.meta[1] - self.pose[1])
         self.meta = {"xy": c.meta, "t": time.monotonic(), "mejor": d0, "t_mejor": time.monotonic(), "cand": c,
-                     "tipo": tipo, "resultado_seguidor": None, "recorrido0": self.recorrido}
+                     "tipo": tipo, "resultado_seguidor": None, "recorrido0": self.recorrido, "p0": self.pose[:2]}
         self.estado = "yendo a %s (%.2f, %.2f): frontera de %.1f m, camino %.1f m" % (
             tipo, c.meta[0], c.meta[1], c.largo_m, c.distancia_m)
         self.get_logger().info("Meta de exploración %s (%.2f, %.2f): frontera %.1f m, camino %.1f m, giro %.0f°" % (
@@ -291,14 +291,15 @@ class Explorador(Node):
 
     def cerrar_meta(self, resultado, vetar=False):
         g = self.meta
-        movido = self.recorrido - g["recorrido0"]
+        movido = math.hypot(self.pose[0] - g["p0"][0], self.pose[1] - g["p0"][1])   # neto: ir y venir no cuenta
         if vetar:
             self.vetadas.append(g["xy"])
             self.metas_mal += 1
         elif resultado == "llegó":
             self.metas_ok += 1
-        # atorado: varias metas seguidas en las que el carro casi no se movió (p. ej. de lado en una puerta)
-        self.atorado = self.atorado + 1 if (vetar and movido < 0.3) else 0
+        # atorado: varias metas seguidas en las que el carro no logró alejarse de donde estaba (p. ej. de lado en una
+        # puerta, yendo y viniendo)
+        self.atorado = self.atorado + 1 if (vetar and movido < 0.5) else 0
         self.registrar(g, resultado)
         self.get_logger().info("Meta (%.2f, %.2f): %s%s" % (g["xy"][0], g["xy"][1], resultado, " -> vetada" if vetar else ""))
         self.meta = None

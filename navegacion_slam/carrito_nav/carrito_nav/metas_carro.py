@@ -185,11 +185,14 @@ def main():
             json.dump(puntos, open(ruta, "w"), indent=1)
             print("Guardado %s: x=%.2f y=%.2f %.0f°" % (a.resto[0], n.pose[0], n.pose[1], math.degrees(n.pose[2])))
         elif a.accion == "ir":
+            # Solo posición (como el recorrido de medición del 8-dic, 11 de 11): exigir orientación junto a una pared
+            # obligaba a dar vueltas. Con grados (ir X Y GRADOS) sí llega con esa orientación.
             if a.resto and a.resto[0] in puntos:
-                meta = puntos[a.resto[0]]
+                q = puntos[a.resto[0]]
+                meta = (q[0], q[1], None)
             else:
                 v = [float(x) for x in a.resto]
-                meta = (v[0], v[1], math.radians(v[2]) if len(v) > 2 else 0.0)
+                meta = (v[0], v[1], math.radians(v[2]) if len(v) > 2 else None)
             res, dur = n.ir(meta, a.limite)
             print("%s en %.0f s  [%s]" % (res.upper(), dur, n.estado))
         else:
