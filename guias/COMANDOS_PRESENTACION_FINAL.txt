@@ -1,0 +1,105 @@
+# COMANDOS DE LA PRESENTACION FINAL (12-dic-2026; actualizado el 10-dic). Copia solo las lineas que NO empiezan con #
+# Pega una linea a la vez y espera a que termine. La guia con explicaciones: SLIDES_PRESENTACION_FINAL.html
+# Contrasena del carro: robotrobot   (al escribirla no se ve nada; es normal)
+#
+# MAPA DE LA DEMO: lab8 (7-dic, con YOLO). El 8-dic fue solo a 11 de 11 marcas (m7 a m17).
+# Las marcas m1..m17 estan en el piso: el CENTRO DEL EJE TRASERO queda sobre la cruz.
+#
+# TERMINALES (en cada una, primero:  cd ~/Documentos/proyectos/Robótica/carrito)
+#   A = comandos                      B = RViz (mapa y metas)          D = ALTO (freno), siempre a la vista
+#   G = tablero (cuaterniones, Kalman) E = camara    F = ORB-SLAM3    H = YOLO (solo para la persona)
+#   I = monitor (solo al mapear)      C = mando (solo para rescatar el carro o mapear a mano)
+
+
+# ===== LA VISPERA (11-dic): VERSION FINAL ===== TERMINAL A, con internet (WiFi wls-Robotica)
+cd ~/Documentos/proyectos/Robótica/carrito
+git switch mapeo-autonomo
+git pull
+# ...y ya en el WiFi del carro. Deben salir 12 lineas que empiezan con OK.
+nmcli con up carrito
+ros2 daemon stop
+./carro.sh subir
+
+# ===== LA VISPERA: ENSAYO GENERAL ===== (carro en la marca de inicio)
+./carro.sh navegar lab8
+./carro.sh estado                         # repetir hasta ver ORB OK y LiDAR de 0.7 o mas
+./carro.sh metas ir m9 --mapa lab8
+./carro.sh metas ir m14 --mapa lab8
+./carro.sh metas ir m2 --mapa lab8
+./carro.sh traer                          # respaldo de mapas y resultados en la laptop
+
+# ===== SOLO SI MOVIERON MUEBLES: MAPA NUEVO =====
+# a) con el mando (la forma probada). TERMINAL C: mando max_speed:=0.12   TERMINAL I: ./carro.sh monitor
+# ./carro.sh mapear lab9
+# ./carro.sh terminar                     # debe decir "un solo mapa, bien"
+# b) SOLO, sin mando (mapeo autonomo; nuevo: probarlo antes). Puertas cerradas, freno abierto.
+# ./carro.sh explorar lab9
+# ./carro.sh explorar ver                 # avance
+# ./carro.sh explorar pausar              # o ENTER en el freno; seguir: ./carro.sh explorar continuar
+# ./carro.sh terminar                     # cuando diga EXPLORACION TERMINADA
+# Despues: puntos para la demo (lleva el carro con el mando a cada uno)
+# ./carro.sh metas guardar p1 --mapa lab9
+
+
+# ===== DIA DE LA DEMO: MONTAJE (30 min antes) ===== TERMINAL A. Carro en la marca, mirando como al mapear
+nmcli con up carrito
+ros2 daemon stop
+cd ~/Documentos/proyectos/Robótica/carrito
+./carro.sh navegar lab8
+./carro.sh estado
+
+# TERMINAL B
+cd ~/Documentos/proyectos/Robótica/carrito
+./carro.sh rviz
+
+# TERMINAL D: ENTER = ALTO (tambien pausa el mapeo autonomo). Debe decir: Carro a la vista.  Navegacion lista.
+cd ~/Documentos/proyectos/Robótica/carrito
+./carro.sh freno
+
+# TERMINAL G: tablero con cuaterniones y filtro de Kalman (Ctrl+C para salir)
+cd ~/Documentos/proyectos/Robótica/carrito
+./carro.sh tablero
+
+
+# ===== VISTAS PARA EXPLICAR (abrir, explicar y CERRAR antes de mandar metas: cargan el WiFi) =====
+# TERMINAL E: camara del carro (f = pantalla completa, q = cerrar)
+./carro.sh camara
+# TERMINAL F: lo que ve ORB-SLAM3 (puntos que sigue, color = distancia)
+./carro.sh slam
+# Otra terminal: RViz 3D con la nube de puntos, keyframes y grafo de ORB-SLAM3
+./carro.sh rviz3d
+# TERMINAL H: YOLO, SOLO en el minuto de la persona (con alguien junto al carro lo frena). Ctrl+C despues
+./carro.sh yolo
+
+
+# ===== METAS DURANTE LA DEMO ===== TERMINAL A (o en RViz: 2D Goal Pose; va solo al punto)
+./carro.sh metas ir m9 --mapa lab8        # una marca conocida
+./carro.sh metas ir 2.0 -3.5              # X Y en metros desde la marca de inicio (x al frente, y a la izquierda)
+./carro.sh PARAR                          # alto desde la terminal A (el freno D es mas rapido)
+
+
+# ===== MAPEO AUTONOMO EN LA DEMO (opcional, solo si funciono en el ensayo) =====
+# ./carro.sh terminar
+# ./carro.sh explorar demo1
+# ./carro.sh explorar ver
+# ./carro.sh explorar terminar
+# ./carro.sh terminar
+# ./carro.sh navegar lab8                 # para volver a navegar con el mapa bueno
+
+
+# ===== AL TERMINAR ===== TERMINAL A
+./carro.sh terminar
+./carro.sh traer
+./carro.sh restaurar
+nmcli con up wls-Robotica
+
+
+# ===== SI ALGO FALLA =====
+# ros2 no muestra nada            -> WiFi carrito; ros2 daemon stop
+# No sale ORB OK                  -> carro a la marca de inicio, girarlo un poco con la mano
+# LiDAR menor a 0.6               -> movieron muebles: mapa nuevo (arriba)
+# SIN RUTA                        -> punto pegado a algo o sin explorar: uno a 30 cm, en zona blanca
+# OTRO NODO manda velocidad       -> cerrar el mando (terminal C)
+# Va y viene en una puerta        -> ENTER en el freno, sacarlo con el mando (L1), mandar la meta otra vez
+# Se para con una persona cerca   -> es YOLO: cerrarlo
+# explorar: PAUSADO ... atorado   -> sacarlo con el mando y ./carro.sh explorar continuar

@@ -22,6 +22,9 @@ planner_nav:
     robot_radius: 0.20     # 7-dic: con 0.25 la vuelta de lab8 (por donde sí pasó el carro) quedaba cerrada en las esquinas
     time_budget: 1.5
     turn_radius: 0.6
+    # 10-dic: las metas (RViz 2D Goal Pose o metas ir X Y GRADOS) van solo al punto; la flecha ya no obliga a llegar
+    # con esa orientación. El 8-dic, exigirla junto a una pared hacía dar vueltas (m11->m12); sin ella, 11 de 11.
+    use_goal_yaw: false
 
 explorador_nav:
   ros__parameters:

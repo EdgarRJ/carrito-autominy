@@ -14,7 +14,7 @@
 <rect x="374" y="85" width="30" height="30" rx="0" style="fill:var(--tape);stroke:var(--ink);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round"/><line x1="374" y1="85" x2="404" y2="115" fill="none" style="fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round"/><line x1="404" y1="85" x2="374" y2="115" fill="none" style="fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round"/>
 <line x1="437" y1="100" x2="455" y2="100" fill="none" style="fill:none;stroke:var(--tape);stroke-width:5;stroke-linejoin:round;stroke-linecap:round"/><line x1="446" y1="91" x2="446" y2="109" fill="none" style="fill:none;stroke:var(--tape);stroke-width:5;stroke-linejoin:round;stroke-linecap:round"/>
 <path d="M328 78 q8 22 0 44 M338 72 q12 28 0 56" fill="none" style="fill:none;stroke:var(--d);stroke-width:3;stroke-linejoin:round;stroke-linecap:round"/>
-<text x="348" y="150" text-anchor="middle" font-size="14" font-weight="400" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">a unos 57 cm</text>
+<text x="348" y="150" text-anchor="middle" font-size="14" font-weight="400" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">a unos 20 cm</text>
 <rect x="10" y="178" width="226" height="150" rx="8" style="fill:var(--floor);stroke:var(--line);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
 <circle cx="30" cy="198" r="13" style="fill:var(--a)"/>
 <text x="30" y="203" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--panel)">3</text>
@@ -24,7 +24,7 @@
 <line x1="203" y1="262" x2="221" y2="262" fill="none" style="fill:none;stroke:var(--tape);stroke-width:5;stroke-linejoin:round;stroke-linecap:round"/><line x1="212" y1="253" x2="212" y2="271" fill="none" style="fill:none;stroke:var(--tape);stroke-width:5;stroke-linejoin:round;stroke-linecap:round"/>
 <path d="M66 262 H44" fill="none" style="fill:none;stroke:var(--c);stroke-width:4;stroke-linejoin:round;stroke-linecap:round"/>
 <polygon points="28,262 39.8,256.5 39.8,267.5" style="fill:var(--c)"/>
-<text x="100" y="312" text-anchor="middle" font-size="14" font-weight="400" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">50 cm hacia atrás</text>
+<text x="100" y="312" text-anchor="middle" font-size="14" font-weight="400" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--ink)">25 cm hacia atrás</text>
 <rect x="244" y="178" width="226" height="150" rx="8" style="fill:var(--floor);stroke:var(--line);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
 <circle cx="264" cy="198" r="13" style="fill:var(--a)"/>
 <text x="264" y="203" text-anchor="middle" font-size="15" font-weight="700" font-family="Ubuntu, system-ui, sans-serif" style="fill:var(--panel)">4</text>

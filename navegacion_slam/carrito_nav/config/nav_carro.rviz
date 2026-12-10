@@ -37,7 +37,7 @@ Visualization Manager:
         Value: /nav/map_updates
       Use Timestamp: false
       Value: true
-    - Alpha: 0.6
+    - Alpha: 0.6000000238418579
       Binary representation: false
       Binary threshold: 100
       Class: rviz_default_plugins/Map
@@ -81,7 +81,6 @@ Visualization Manager:
       Namespaces:
         fallas: true
         muebles: true
-        paredes_virtuales: true
       Topic:
         Depth: 1
         Durability Policy: Transient Local
@@ -208,14 +207,25 @@ Visualization Manager:
       Class: rviz_default_plugins/Path
       Color: 50; 120; 255
       Enabled: true
+      Head Diameter: 0.30000001192092896
+      Head Length: 0.20000000298023224
+      Length: 0.30000001192092896
       Line Style: Lines
       Line Width: 0.029999999329447746
       Name: Trayectoria ORB-SLAM3
-      Offset: {X: 0, Y: 0, Z: 0}
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0
+      Pose Color: 255; 85; 255
       Pose Style: None
+      Radius: 0.029999999329447746
+      Shaft Diameter: 0.10000000149011612
+      Shaft Length: 0.10000000149011612
       Topic:
         Depth: 1
         Durability Policy: Transient Local
+        Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /orbslam3/path
@@ -223,8 +233,8 @@ Visualization Manager:
     - Alpha: 1
       Autocompute Intensity Bounds: true
       Autocompute Value Bounds:
-        Max Value: 1.2
-        Min Value: -0.2
+        Max Value: 1.2000000476837158
+        Min Value: -0.20000000298023224
         Value: false
       Axis: Z
       Channel Name: intensity
@@ -247,7 +257,6 @@ Visualization Manager:
       Topic:
         Depth: 1
         Durability Policy: Volatile
-        Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /orbslam3/mapa_puntos
@@ -258,12 +267,7 @@ Visualization Manager:
       Enabled: false
       Name: Keyframes y grafo ORB-SLAM3
       Namespaces:
-        arbol: true
-        camara_actual: true
-        cierres_de_lazo: true
-        covisibilidad: true
-        keyframes: true
-        puntos_que_ve: true
+        {}
       Topic:
         Depth: 5
         Durability Policy: Volatile
@@ -314,7 +318,7 @@ Visualization Manager:
   Value: true
   Views:
     Current:
-      Angle: -0.02999955043196678
+      Angle: 0.05000065639615059
       Class: rviz_default_plugins/TopDownOrtho
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
@@ -324,11 +328,11 @@ Visualization Manager:
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Scale: 43.16876220703125
+      Scale: 37.27863311767578
       Target Frame: <Fixed Frame>
       Value: TopDownOrtho (rviz_default_plugins)
-      X: 0.0807618498802185
-      Y: -3.217562675476074
+      X: 1.2424088716506958
+      Y: -1.6640855073928833
     Saved: ~
 Window Geometry:
   Camara:
@@ -342,5 +346,5 @@ Window Geometry:
   Views:
     collapsed: false
   Width: 1400
-  X: 0
-  Y: 126
+  X: 849
+  Y: 569

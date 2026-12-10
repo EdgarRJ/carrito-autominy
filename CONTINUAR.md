@@ -4,7 +4,12 @@
 > - Alternativa al mando para hacer un mapa nuevo: `./carro.sh explorar NOMBRE` (ver CARRO_REAL.md, "Alternativa: mapeo
 >   autónomo"). Código: `explorar.py` (fronteras, sin ROS), `explorador_node.py`, `nav.launch modo:=explorar`.
 > - Probado solo en simulación: `python3 test/explorar_rapido.py --mundo casa` (sin ROS, segundos) y
->   `python3 test/prueba_explorar.py` (ROS completo, ~10 min). En el carro real todavía NO.
+>   `python3 test/prueba_explorar.py` (ROS completo: 99.9 % de 5 cuartos, 11 min y 79 m con el regreso por el mismo
+>   camino). En el carro real todavía NO.
+> - Guías para la presentación final (12-dic) en `guias/`: `SLIDES_PRESENTACION_FINAL.html` (31 slides, sin internet),
+>   `1_GUIA_PRESENTACION_FINAL.pdf`, `2_REPORTE_IMPLEMENTACIONES.pdf` y `COMANDOS_PRESENTACION_FINAL.txt`. Se rehacen con
+>   `python3 guias/generar_slides.py` y `python3 guias/generar_guias.py` (figuras: `guias/figuras_final.py`).
+> - Metas: RViz y `metas ir` van solo al punto (`use_goal_yaw: false` en nav.yaml), como el 11 de 11 del 8-dic.
 > - La rama sale de `carro-real` con la reversión de los 25 cm (commit c6fdfc0). Para el carro: `git switch
 >   mapeo-autonomo` y `./carro.sh subir` ANTES de navegar (el carro todavía tiene la versión de 25 cm).
 > - Pendiente en el carro: probar `explorar` en un cuarto controlado con el freno a la mano, medir tiempo, metros y

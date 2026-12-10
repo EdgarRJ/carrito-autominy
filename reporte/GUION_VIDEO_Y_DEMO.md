@@ -18,18 +18,25 @@ después de medir las 20 metas: todas pasan por el WiFi del carro.
 
 # Demo (máximo 20 minutos)
 
-**La noche anterior:** batería cargada, mapa `lab3` guardado, copia con `./carro.sh traer`, carga de repuesto.
+La guía completa, con comandos y qué decir: **guias/SLIDES_PRESENTACION_FINAL.html** (abre sin internet), la versión
+impresa `guias/1_GUIA_PRESENTACION_FINAL.pdf` y la hoja para copiar y pegar `guias/COMANDOS_PRESENTACION_FINAL.txt`.
+
+**La víspera:** rama `mapeo-autonomo` instalada con `./carro.sh subir`, ensayo con `navegar lab8` y 3 marcas,
+respaldo con `./carro.sh traer`, baterías cargadas.
 
 | Minuto | Qué |
 |---|---|
-| Antes | Carro en la marca, `./carro.sh navegar lab3`, `./carro.sh rviz3d`, `./carro.sh tablero`, `estado` con ORB OK y LiDAR ≥ 0.7 |
+| Antes | Carro en la marca, `./carro.sh navegar lab8`, `rviz`, `freno`, `tablero`; `estado` con ORB OK y LiDAR ≥ 0.7 |
 | 0–3 | Explicar el sistema con el diagrama |
-| 3–5 | Una meta conocida, para mostrar que funciona |
-| 5–15 | **Las metas que pidan los asesores** (2D Goal Pose en RViz, o `./carro.sh metas ir X Y GRADOS`) |
-| 15–18 | Caja sorpresa en el camino |
+| 3–5 | Que vean que sabe dónde está: tablero (cuaterniones, Kalman), `camara`, `slam`, `rviz3d` |
+| 5–7 | Una meta conocida: `./carro.sh metas ir m9 --mapa lab8` |
+| 7–14 | **Los puntos que pidan los asesores** (2D Goal Pose en RViz, o `./carro.sh metas ir X Y`) |
+| 14–16 | Caja sorpresa y persona frente al carro con `./carro.sh yolo` |
+| 16–18 | Opcional: el carro mapea solo (`./carro.sh explorar demo1`), solo si funcionó en el ensayo |
 | 18–20 | Resultados y preguntas |
 
 **Plan B**
-- No se ubica: llevarlo a la marca de inicio y repetir `./carro.sh navegar lab3`.
-- Cambiaron muebles: mapear de nuevo toma unos 10 minutos (`mapear lab4`). Decidirlo antes de empezar.
-- La meta está pegada a la pared: explicar el freno de fábrica (70 cm) y pedir un punto cercano.
+- No se ubica: llevarlo a la marca de inicio y repetir `./carro.sh navegar lab8`.
+- Cambiaron muebles (LiDAR < 0.6): usar el mapa nuevo de la víspera (con mando o con `explorar`).
+- La meta está pegada a una pared o mueble (SIN RUTA): pedir un punto a 30 cm, en zona blanca.
+- Va y viene en una puerta: ENTER en el freno, sacarlo con el mando y mandar la meta otra vez.

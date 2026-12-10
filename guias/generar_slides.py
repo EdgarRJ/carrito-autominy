@@ -1,11 +1,15 @@
-"""Arma las slides en un solo HTML que abre sin internet.  python3 generar_slides.py [salida_para_artifact.html]"""
+"""Slides de la PRESENTACIÓN FINAL ante el jurado, en un solo HTML que abre sin internet.
+  python3 generar_slides.py [salida_para_artifact.html]      ->  SLIDES_PRESENTACION_FINAL.html
+Guía para el equipo: la víspera, el montaje, las terminales (cámara, ORB-SLAM3, YOLO, tablero...), la demo de 20 minutos
+minuto a minuto, qué decir, preguntas del jurado y qué hacer si algo falla. Actualizada el 10 de diciembre de 2026.
+"""
 import base64, html, os, sys
 G = os.path.dirname(os.path.abspath(__file__))
 E = html.escape
 CD = "cd ~/Documentos/proyectos/Robótica/carrito"
-TERM = {"A": "Comandos", "B": "Mapa (RViz)", "C": "Mando", "D": "ALTO"}
-ETAPAS = [("0", "Antes", ""), ("1", "Preparar", "15 min"), ("2", "Calibrar", "hecho"), ("3", "Mapear", "hecho: lab3"), ("4", "Primeras metas", "15 min"),
-          ("5", "Medir", "70 min"), ("6", "Caja y video", "40 min"), ("7", "Guardar", "15 min"), ("?", "Ayuda", "")]
+TERM = {"A": "Comandos", "B": "RViz", "C": "Mando", "D": "ALTO", "E": "Cámara", "F": "ORB-SLAM3", "G": "Tablero", "H": "YOLO", "I": "Monitor"}
+ETAPAS = [("0", "La presentación", ""), ("1", "La víspera", "11-dic"), ("2", "Montaje", "30 min antes"), ("3", "Las vistas", "terminales"),
+          ("4", "La demo", "20 min"), ("5", "Qué decir", ""), ("6", "Preguntas", ""), ("?", "Si algo falla", "")]
 S, n_chk = [], [0]
 
 
@@ -42,7 +46,9 @@ def chk(*items):
 p = lambda x: "<p>%s</p>" % x
 ojo = lambda x: '<p class="ojo"><b>Ojo.</b> %s</p>' % x
 alto = lambda x: '<p class="peligro"><b>Cuidado.</b> %s</p>' % x
+di = lambda x: '<p class="di"><b>Qué decir.</b> %s</p>' % x
 lista = lambda *x: "<ul>%s</ul>" % "".join("<li>%s</li>" % i for i in x)
+L = lambda k: "<b class='l%s'>%s</b>" % (k.lower(), k)
 
 
 def tabla(cab, *filas):
@@ -54,100 +60,246 @@ def slide(et, titulo, izq, der="", clase=""):
     S.append((et, titulo, izq, der, clase))
 
 
-ruta = '<ol class="ruta">%s</ol>' % "".join("<li><b>%s</b><span>%s</span><em>%s</em></li>" % e for e in ETAPAS[1:8])
-slide("0", "Última sesión: medir y grabar", p('Guía paso a paso para el laboratorio, actualizada el <b>7 de diciembre</b>.')
-      + p('<b>El 4-dic el carro ya navegó solo: 4 de 4 metas con el mapa lab3.</b> La calibración y el mapa están hechos; las etapas 2 y 3 solo se repiten si algo cambió.')
-      + ojo("Hoy falta lo que pide el reporte: <b>20 metas medidas con cinta</b> y las tomas del video, con las vistas nuevas (RViz 3D, ORB-SLAM3, tablero y YOLO).")
-      + p('Avanza con las flechas <kbd>←</kbd> <kbd>→</kbd>. Las casillas se quedan marcadas en esta computadora.'), ruta, "portada")
-slide("0", "Lo más importante: cómo detenerlo", tabla(("Si el carro…", "Haz esto"), ("va solo a una meta", "<b>ENTER</b> en la terminal roja (D)"), ("lo manejas con el mando", "<b>Suelta L1</b>"), ("hace algo raro", "<b>Levántalo</b>"))
-      + alto("Siempre hay una persona junto al carro, lista para levantarlo.")
-      + p("También se detiene solo si algo está a menos de 57 cm al frente, si pierde su posición o si deja de recibir órdenes."), fig("f_paro.svg"))
-slide("0", "Qué hace el carro, en 30 segundos", lista("La <b>cámara</b> reconoce el lugar (eso es ORB-SLAM3).", "El <b>LiDAR</b> mide las paredes y revisa que la cámara no se equivoque.",
-      "Con eso hace un <b>mapa</b> y sabe dónde está. A eso se le llama <b>SLAM</b>.", "Le das un punto, busca una <b>ruta</b> libre y <b>maneja solo</b>.")
-      + p("Primero nosotros lo paseamos para que haga el mapa. Después ya va solo."), fig("f_idea.svg"))
-slide("0", "Así ve el carro", p("Esta es una lectura <b>real</b> del LiDAR del carro, tomada el 2 de diciembre. Cada punto es algo que tocó el láser.")
-      + p("Los puntos rojos son partes del propio carro. Antes creía que eran obstáculos atrás; ya los ignora.") + p("Las paredes del mapa lab3 salen de puntos como estos."), fig("f_lidar.svg"))
-slide("0", "Qué llevar y quién hace qué", chk("Laptop cargada", "Mando de PS5 y su cable", "Cinta métrica y cinta adhesiva", "Caja de unos 40 cm", "Base firme para levantar el carro", "Celular y tripié")
-      + tabla(("Quién", "Qué hace"), ("Persona 1", "Laptop"), ("Persona 2", "Junto al carro, siempre"), ("Persona 3, si hay", "Mide y graba")), fig("f_llevar.svg"))
-slide("0", "Cuatro terminales, cuatro colores", p("Cada comando de esta guía dice en qué terminal va. Ábrelas cuando se te pida, no antes.")
-      + tabla(("Terminal", "Para qué", "Cuándo"), ("<b class='la'>A</b>", "Comandos", "Siempre"), ("<b class='lb'>B</b>", "Ver el mapa", "Etapas 3 a 6"), ("<b class='lc'>C</b>", "Manejar con el mando", "Solo mientras manejas"), ("<b class='ld'>D</b>", "Botón de alto", "Cuando el carro va solo"))
-      + ojo("Nunca dejes abierta la C cuando el carro va solo: se pelean y avanza a tirones.")
-      + p("Si pide contraseña, está en la primera parte de <code>COMANDOS_LABORATORIO.txt</code>. Al escribirla no se ve nada; es normal."), fig("f_terminales.svg"))
+# ============================================================== 0. LA PRESENTACIÓN
+ruta = '<ol class="ruta">%s</ol>' % "".join("<li><b>%s</b><span>%s</span><em>%s</em></li>" % e for e in ETAPAS[1:])
+slide("0", "Presentación final: guía del equipo",
+      p("Demostración ante el jurado el <b>12 de diciembre de 2026</b>. El reporte y el video se entregan ese mismo día, <b>a las 7 am</b>.")
+      + tabla(("Lo que pide la guía del proyecto", "Cómo lo cumplimos"),
+              ("Sistema <b>completamente autónomo</b>", "Todo corre dentro del carro; la laptop solo mira, manda metas y tiene el freno"),
+              ("Los asesores piden <b>en vivo</b> ir a un punto del mapa", "Clic en RViz (2D Goal Pose) o <code>./carro.sh metas ir X Y</code>"),
+              ("Toda la sala del Laboratorio de Robótica", "Mapa lab8 (7-dic, con YOLO), probado yendo solo a 11 de 11 marcas el 8-dic"),
+              ("Demostración de <b>20 minutos como máximo</b>", "Guion minuto a minuto en la etapa 4"))
+      + p("Avanza con <kbd>←</kbd> <kbd>→</kbd>. Las casillas se quedan marcadas en esta computadora."), ruta, "portada")
+slide("0", "Lo más importante: cómo detenerlo",
+      tabla(("Si el carro…", "Haz esto"), ("va solo a una meta", "<b>ENTER</b> en la terminal roja " + L("D")),
+            ("está mapeando solo (explorar)", "<b>ENTER</b> en " + L("D") + ": detiene <b>y pausa</b> la exploración; no vuelve a arrancar sola"),
+            ("lo manejas con el mando", "<b>Suelta L1</b>"), ("hace algo raro", "<b>Levántalo</b>"))
+      + alto("Siempre hay una persona junto al carro, lista para levantarlo. También durante la demo, aunque el jurado esté mirando.")
+      + p("Además se detiene solo: si algo queda a unos <b>20 cm al frente</b> (o unos 40 cm atrás al retroceder), si pierde su posición o el LiDAR, o si deja de recibir órdenes medio segundo."),
+      fig("f_paro.svg"))
+slide("0", "Qué vamos a demostrar",
+      lista("<b>Mapa sin marcas:</b> la cámara (ORB-SLAM3) reconoce el lugar, el LiDAR mide las paredes y YOLO marca los muebles que el LiDAR no ve.",
+            "<b>Se ubica solo</b> en el mapa guardado, aunque lo carguen con la mano a otro lugar.",
+            "<b>Va solo a cualquier punto</b> que pidan los asesores: busca una ruta (RRT*) y la sigue (pure pursuit).",
+            "<b>Es seguro:</b> frena ante obstáculos y personas, retrocede y busca otra ruta.",
+            "<b>Nuevo:</b> también puede <b>hacer el mapa solo</b>, sin mando (mapeo autónomo por fronteras).")
+      + di("«Es un carro de tipo automóvil: no gira en su lugar. Todo lo que van a ver lo decide el carro; nosotros solo le decimos a dónde ir.»"),
+      fig("f_idea.svg"))
+slide("0", "Quién hace qué y qué llevar",
+      tabla(("Quién", "Qué hace durante la demo"), ("Persona 1", "La laptop: terminales " + L("A") + ", " + L("B") + " y " + L("D") + " (el freno, siempre con el cursor)"),
+            ("Persona 2", "<b>Junto al carro, siempre.</b> Pone la caja sorpresa"), ("Persona 3", "Habla con el jurado y abre las vistas (" + L("E") + " a " + L("H") + ")"),
+            ("Persona 4, si hay", "Mide con cinta y graba"))
+      + chk("Laptop cargada y su cargador", "Batería del carro cargada (y la de repuesto)", "Mando de PS5 y su cable", "Cinta métrica y cinta adhesiva",
+            "Caja de unos 40 cm (obstáculo sorpresa)", "Impresas: COMANDOS_PRESENTACION_FINAL.txt y la guía en PDF"),
+      fig("f_llevar.svg"))
 
-slide("1", "Prende el carro y conéctate", chk("Enciende el carro y espera 1 minuto", "Conéctate a su WiFi") + t("A", "nmcli con up carrito\nros2 daemon stop\n" + CD) + sale("Conexión activada con éxito …")
-      + ojo("Te quedas sin internet. Abre antes lo que necesites."), fig("f_wifi.svg"))
-slide("1", "Sube el código nuevo", p("Es obligatorio: trae las vistas nuevas de ORB-SLAM3, el tablero, el arreglo del mapa y metas que reenvía. Tarda 1 a 3 minutos.") + t("A", "./carro.sh subir") + chk("Salieron 7 líneas con OK")
-      + sale("OK test_lidar_no_ve_al_propio_carro\nOK test_mapa_recortado_igual_al_completo\nOK test_rrt_star_esquiva_pared\nOK test_rrt_meta_inalcanzable\nOK test_rejilla_con_lidar_simulado_y_guardado\nOK test_ekf_fusiona_y_rechaza_atipicos\nOK test_scanmatch_corrige_pose_y_detecta_pose_falsa"),
-      p("<b>¿Salió una línea con «!!!! … NO COMPILÓ»?</b> El carro se quedó con la versión anterior, que sí funciona. Sigue con las metas y toma foto del error.")
-      + p("<b>¿No salieron las 7 OK?</b> Repite el comando; si vuelve a fallar, toma foto del error."), "ancha")
+# ============================================================== 1. LA VÍSPERA
+slide("1", "Instala la versión final", p("Con internet (WiFi <b>wls-Robotica</b>) trae la versión final; luego, en el WiFi del carro, súbela.")
+      + t("A", CD + "\ngit switch mapeo-autonomo\ngit pull")
+      + t("A", "nmcli con up carrito\nros2 daemon stop\n./carro.sh subir")
+      + alto("Sin <code>subir</code> el carro se queda con la versión del 10-dic en la mañana (25 cm), con la que se pegaba a los objetos."),
+      sale("OK test_lidar_no_ve_al_propio_carro\nOK test_mapa_recortado_igual_al_completo\nOK test_rrt_star_esquiva_pared\nOK test_rrt_meta_inalcanzable\n"
+           "OK test_rejilla_con_lidar_simulado_y_guardado\nOK test_ekf_fusiona_y_rechaza_atipicos\nOK test_scanmatch_corrige_pose_y_detecta_pose_falsa\n"
+           "OK test_inaccesible_silla_vista_con_profundidad\nOK test_fronteras_y_grupos\nOK test_candidata_va_a_la_puerta_y_no_al_pasillo_angosto\n"
+           "OK test_meta_vetada_y_frontera_descubierta\nOK test_explora_hall_completo_sin_ros")
+      + chk("Salieron <b>12</b> líneas con OK") + p("<b>¿Sale «!!!! … NO COMPILÓ»?</b> Se quedó la versión anterior, que funciona. Toma foto del error."), "ancha")
+slide("1", "Ensayo general", p("Igual que el día de la demo, con el mapa <b>lab8</b> y el carro en la marca de inicio:")
+      + t("A", "./carro.sh navegar lab8\n./carro.sh estado") + t("D", CD + "\n./carro.sh freno")
+      + t("A", "./carro.sh metas ir m9 --mapa lab8\n./carro.sh metas ir m14 --mapa lab8\n./carro.sh metas ir m2 --mapa lab8"),
+      chk("<code>estado</code> dice <b>ORB OK</b> y LiDAR de <b>0.7 o más</b>", "Llegó a las 3 marcas (mide con cinta desde la cruz)",
+          "Probé el <b>ENTER</b> del freno a media ruta", "Probé la caja sorpresa", "Probé YOLO con una persona enfrente",
+          "Abrí todas las vistas de la etapa 3 al menos una vez", "Respaldo: <code>./carro.sh traer</code>", "Baterías cargando toda la noche")
+      + ojo("Las marcas m1 a m17 siguen en el piso desde el 8-dic. Si alguien las quitó, guarda puntos nuevos: <code>./carro.sh metas guardar p1 --mapa lab8</code>."))
+slide("1", "Decide el mapa de la demo",
+      tabla(("Si en el ensayo…", "Usen"),
+            ("Se ubicó (LiDAR ≥ 0.7) y llegó a las marcas", "<b class='bien'>lab8</b>. No toquen nada más"),
+            ("LiDAR menor a 0.6 o no se ubica: movieron muebles", "Un mapa nuevo, <b>lab9</b>. Con mando (la forma probada, ~10 min) o solo con <code>explorar</code> si ya lo probaron"),
+            ("El mapa nuevo dice «ORB-SLAM3 SE PERDIÓ»", "Repítanlo con otro nombre (lab10), más despacio"))
+      + p("Con un mapa nuevo: guarden 3 o 4 puntos con nombre para la demo (<code>metas guardar p1 --mapa lab9</code>) y usen <code>--mapa lab9</code> en todo."),
+      t("A", "# mapa nuevo con el mando (terminal C: mando max_speed:=0.12)\n./carro.sh mapear lab9\n./carro.sh terminar\n\n# o el mapa nuevo SOLO (sin mando)\n./carro.sh explorar lab9\n./carro.sh explorar ver\n./carro.sh terminar"))
+slide("1", "Prueben el mapeo autónomo", p("Es <b>nuevo</b>: probado en simulación (5 cuartos: 99.9 % del área, 11 min con el regreso), todavía no en el carro. Pruébenlo la víspera en una parte cerrada del laboratorio.")
+      + chk("<b>Puertas cerradas</b> (o tapadas con pared virtual: en RViz, <b>Publish Point</b> en cada orilla)", "Mando cerrado; freno " + L("D") + " abierto",
+            "Carro en una marca nueva, con espacio alrededor")
+      + t("A", "./carro.sh explorar prueba1\n./carro.sh explorar ver\n./carro.sh explorar pausar\n./carro.sh explorar continuar\n./carro.sh terminar"),
+      lista("Va solo a las <b>fronteras</b> (orilla entre lo conocido y lo que falta). En RViz: naranja = fronteras, azul = metas posibles, verde = la meta, rojo = vetadas.",
+            "Si no quedan fronteras, <b>regresa por el mismo camino en sentido contrario</b> (así ORB-SLAM3 ve los pasillos en los dos sentidos) y guarda.",
+            "Si ORB-SLAM3 se pierde 3 veces, o el carro queda atorado, <b>se pausa</b> y pide el mando.")
+      + ojo("Solo entra a la demo (etapa 4, minuto 16) si aquí funcionó. Si no, se muestra la figura del simulador."), "ancha")
 
-slide("2", "Levanta el carro", ojo("<b>Ya se hizo el 4-dic</b> (reverse_offset 0.12; giro de 90° medido en 90°). Salta a la etapa 4 salvo que el carro no retroceda o cambien ruedas o motor.") + chk("Las <b>cuatro ruedas en el aire</b>, sobre algo firme", "1 m libre adelante y 1 m atrás, a la altura del LiDAR", "Nada tapa el LiDAR ni la cámara") + alto("Aquí las ruedas van a girar. Manos, cables y mangas lejos."), fig("f_base.svg"))
-slide("2", "Calibra y contesta", t("A", "./carro.sh calibrar") + tabla(("Te pregunta", "Contestas"), ("¿El carro tiene las cuatro ruedas en el aire?", "Escribe <code>aire</code>"), ("¿Las delanteras apuntan a la izquierda?", "<code>s</code> o <code>n</code>"), ("¿Giraron hacia adelante?", "<code>s</code> o <code>n</code>"), ("Reversa", "Nada, solo mira"))
-      + p("Izquierda es la del carro, viendo hacia su frente."), p("<b>Dice «Muy cerca»:</b> aleja lo que esté a menos de 1 m y repite.") + p("<b>Dice que las ruedas no giraron:</b> revisa batería e interruptor del motor.") + p("<b>Reversa:</b> sube la fuerza poco a poco hasta igualar la velocidad de frente. Puede tardar medio minuto."), "ancha")
-slide("2", "Gira el carro 90°", p("Al final te pide girarlo con la mano. Da Enter y gíralo <b>90° a la izquierda</b> en 6 segundos.") + chk("El giro medido salió cerca de 90°", "Anoté el valor <b>reverse_offset</b>")
-      + sale("el giroscopio midió 90°\nGuardado en …/calibracion.yaml:\n    steering_sign: …\n    speed_sign: …\n    reverse_offset: …") + p("El 4-dic salió 0.12. Si lo repites, el que salga va en el reporte."), fig("f_giro90.svg"))
+# ============================================================== 2. MONTAJE
+slide("2", "Prende y conéctate", chk("Enciende el carro y espera 1 minuto", "Carro en la <b>marca de inicio</b> (la cinta del 7-dic), mirando como al mapear")
+      + t("A", "nmcli con up carrito\nros2 daemon stop\n" + CD) + sale("Conexión activada con éxito …")
+      + ojo("Te quedas sin internet. Ten abierto antes lo que necesites (esta guía ya funciona sin internet)."), fig("f_wifi.svg"))
+slide("2", "Arranca la navegación", t("A", "./carro.sh navegar lab8\n./carro.sh estado") + sale("pose (0.00, 0.00, 0°)  …  ORB OK  …  LiDAR 0.93")
+      + p("Repite <code>estado</code> hasta ver <b>ORB OK</b> y <b>LiDAR de 0.7 o más</b> (qué tan bien caen las paredes sobre el mapa).")
+      + p("<b>¿No sale ORB OK?</b> Gira el carro con la mano unos grados hacia donde miraba al mapear."),
+      t("D", CD + "\n./carro.sh freno") + sale("Carro a la vista.  Navegación lista.\n>>> ENTER = ALTO   (Ctrl+C para salir)")
+      + chk("Freno " + L("D") + " abierto, a la vista y con el cursor ahí", "Mando cerrado", "YOLO cerrado (con alguien junto al carro, lo frenaría)"), "ancha")
+slide("2", "Las terminales de la demo", p("Cada vista en su terminal. Todas empiezan con <code>" + E(CD) + "</code>.")
+      + tabla(("Terminal", "Comando", "Qué muestra", "Cuándo"),
+              (L("A"), "<code>./carro.sh …</code>", "Comandos: navegar, estado, metas", "Siempre"),
+              (L("B"), "<code>./carro.sh rviz</code>", "El mapa, el carro, la ruta; aquí se dan las metas", "Siempre, en grande"),
+              (L("D"), "<code>./carro.sh freno</code>", "Botón de alto", "Siempre, a la vista"),
+              (L("G"), "<code>./carro.sh tablero</code>", "Cuaterniones, filtro de Kalman, LiDAR, errores", "Siempre, a un lado"),
+              (L("E"), "<code>./carro.sh camara</code>", "La cámara del carro en vivo", "Al explicar"),
+              (L("F"), "<code>./carro.sh slam</code>", "Lo que ve ORB-SLAM3: los puntos que sigue", "Al explicar"),
+              ("3D", "<code>./carro.sh rviz3d</code>", "Nube de puntos y grafo de ORB-SLAM3", "Al explicar; luego ciérralo"),
+              (L("H"), "<code>./carro.sh yolo</code>", "YOLO: personas y muebles", "Solo en el minuto de la persona"),
+              (L("I"), "<code>./carro.sh monitor</code>", "Alarma si ORB-SLAM3 se pierde", "Solo al mapear"),
+              (L("C"), "<code>mando max_speed:=0.12</code>", "Manejar con el mando", "Solo para rescatarlo o mapear a mano"))
+      + ojo("Todas las vistas pasan por el WiFi del carro. Abre cámara, ORB-SLAM3 y 3D para explicar y <b>ciérralas antes de mandar metas</b>."), "", "sola")
 
-slide("3", "Marca dónde empieza", ojo("<b>lab3 ya es el mapa bueno.</b> Mapea solo si movieron muebles, con un nombre nuevo (lab4). <code>lab</code> quedó partido: no lo uses.") + chk("Carro en el piso, con espacio al frente", "Marca con cinta su posición y hacia dónde apunta") + p("Ese lugar es el <b>punto (0, 0)</b> del mapa. Vas a regresar aquí varias veces."), fig("f_marca.svg"))
-slide("3", "Prende el mapeo", t("A", "./carro.sh mapear lab4") + t("A", "./carro.sh estado") + p("Repite <code>estado</code> hasta que diga <b>ORB OK</b>. Tarda unos 15 segundos.") + t("B", CD + "\n./carro.sh rviz"),
-      sale("pose (0.00, 0.00, -0°) … ORB OK … LiDAR 0.96") + p("<b>¿No aparece ORB OK?</b> Apunta el carro hacia algo con detalles, no a una pared lisa.") + ojo("En cuanto diga ORB OK, empieza a manejar. Parado mucho tiempo se hace lento."), "ancha")
-slide("3", "Maneja con el mando", t("C", "mando max_speed:=0.12") + lista("Mantén <b>L1</b> todo el tiempo.", "<b>R2</b> avanza.", "<b>Stick izquierdo</b> gira.") + alto("Nunca abras <code>mando</code> sin <code>max_speed:=0.12</code>. Sin eso puede ir a 0.6 m/s.") + p("La reversa del mando puede no tener fuerza. Deja espacio para girar."), fig("f_mando.svg"))
-slide("3", "Cómo recorrer el laboratorio", chk("Despacio y con curvas amplias", "Cada pasillo de <b>ida y de regreso</b>", "Pasé otra vez por lugares conocidos", "Terminé <b>exactamente</b> en la marca") + p("La cámara solo ve al frente. Si un pasillo lo vio de ida, de regreso no lo reconoce."), fig("f_recorrido.svg"))
-slide("3", "¿Quedó bien el mapa?", p("Con el carro otra vez en la marca:") + t("A", "./carro.sh estado") + tabla(("Qué ves", "Qué haces"), ("Posición a menos de 15 cm de (0, 0) y paredes limpias", "<b class='bien'>Sigue.</b> Anota la posición"), ("Más de 15 cm, paredes dobles, o «SE PERDIÓ Y EMPEZÓ OTRO MAPA»", "<b class='mal'>Repite</b> con otro nombre: <code>lab5</code>"))
-      + p("Si tienes que repetir: cierra C, corre <code>./carro.sh terminar</code> y usa el nombre nuevo en los siguientes pasos."), fig("f_paredes.svg"))
-slide("3", "Guarda el mapa", chk("Cerré la terminal C con <kbd>Ctrl</kbd>+<kbd>C</kbd>") + t("A", "./carro.sh terminar") + sale("mapa guardado en …/mapas/lab4.{pgm,yaml,npz}\nORB-SLAM3: un solo mapa, bien\nnavegación cerrada\nORB-SLAM3 detenido") + t("A", "./carro.sh traer") + chk("Dice mapa guardado", "Dice ORB-SLAM3 detenido"),
-      alto("No apagues el carro antes de ver «ORB-SLAM3 detenido»: se pierde el mapa.") + p("<code>traer</code> copia el mapa a la laptop, por si acaso.") + ojo("No uses dos veces el mismo nombre: borra el plano anterior."), "ancha")
-
-slide("4", "Prepara la navegación", chk("Carro en la marca", "Terminal C <b>cerrada</b>") + t("A", "./carro.sh navegar lab3") + t("A", "./carro.sh estado") + t("B", CD + "\n./carro.sh rviz") + t("D", CD + "\n./carro.sh freno"),
-      sale("ORB OK …  LiDAR 0.91") + p("El número de <b>LiDAR debe ser 0.7 o más</b>. Dice qué tan bien coinciden las paredes con el mapa.") + sale("Carro a la vista.  Navegación lista.\n>>> ENTER = ALTO") + p("Deja la terminal D a la vista y con el cursor ahí."), "ancha")
-slide("4", "Mándalo a un punto", chk("Persona 2 junto al carro", "Terminal D abierta") + lista("En RViz, clic en <b>2D Goal Pose</b>.", "Clic en el destino <b>sin soltar</b>.", "Arrastra hacia donde debe mirar y suelta.") + p("Aparece una línea <b>verde</b>: es la ruta. El carro arranca solo."), fig("f_rviz_meta.svg"))
-slide("4", "Primera meta desde la terminal", p("El 4-dic la meta por terminal no movió el carro (RViz sí). Ahora espera a que el planner la vea, la reenvía si no contesta y dice en qué paso va.")
-      + t("A", "./carro.sh metas ir 1.0 0 0") + chk("Se movió y dijo LLEGO"),
-      sale("Meta (1.00, 0.00, 0°). El carro está en (0.00, 0.00, 1°).\n   Plan: 1.00 m, …\n   siguiendo: meta a 0.27 m, …\nLLEGO en 9 s")
-      + p("<b>¿No se movió?</b> Toma foto de lo que imprimió (dice en qué paso se quedó) y usa <b>2D Goal Pose</b> en RViz mientras tanto.")
-      + ojo("Las 20 metas medidas usan <code>metas probar</code>, que manda las metas igual. Resuélvelo aquí, con 1 m, antes de seguir."), "ancha")
-slide("4", "Las primeras cuatro pruebas", tabla(("#", "Meta", "Debe pasar"), ("1", "1 m derecho", "Llega y se para"), ("2", "3 m con curva", "Sigue la línea verde"), ("3", "Un punto atrás", "Maniobra en reversa"), ("4", "Un punto lejano", "Llega solo"))
-      + chk("Prueba 1", "En la prueba 1 probé el <b>ENTER de la terminal D</b>", "Prueba 2", "Prueba 3", "Prueba 4") + ojo("No pases a la siguiente si la anterior salió mal."), fig("f_pruebas.svg"))
-slide("4", "Cómo se vio en Gazebo", p("En simulación llegó a <b>20 de 20</b> puntos, a <b>3.4 cm</b> de cada uno en promedio.") + p("En el carro real espera <b>más error</b>: hay vibración, luz y ruedas que patinan. Lo que salga es el dato bueno para el reporte."), fig("f_gazebo.jpg", "Simulación en Gazebo, no es el laboratorio. Cada línea es un recorrido."))
-slide("4", "Cómo nos fue el 4 de diciembre", tabla(("Qué", "Resultado"), ("Metas con 2D Goal Pose", "<b>4 de 4</b>"), ("Error que cree el carro", "2.6 a 14.9 cm (media 7.5)"), ("Rutas", "2.9 a 6.7 m; 1.1 s de cálculo"),
-      ("Ruedas solas", "se separan 3.4 a 7.5 m: por eso el SLAM"), ("Relocalización", "Lo cargaron a la marca y se ubicó"))
-      + p("Falta el número bueno: el error <b>medido con cinta</b>. Eso es la etapa 5."), fig("f_real_4dic.png", "Mapa lab3 y recorridos del carro real."))
-
-slide("5", "Guarda 10 puntos", lista("Abre la terminal C y lleva el carro a un lugar.", "Marca una cruz en el piso, bajo el <b>centro del eje trasero</b>.", "Guárdalo con su nombre.", "Repite hasta <code>p10</code>.") + t("C", "mando max_speed:=0.12") + t("A", "./carro.sh metas guardar p1") + t("A", "./carro.sh metas lista") + chk("Tengo los 10 puntos", "<b>Cerré la terminal C</b>"), fig("f_eje.svg"))
-slide("5", "Mide 20 metas", p("Da <b>dos vueltas</b> a los 10 puntos, con la terminal D abierta:") + t("A", "./carro.sh metas probar p1 p2 p3 p4 p5 p6 p7 p8 p9 p10") + sale("Enter para ir a 'p1' …\nLLEGO en 35 s. El carro cree que quedó a 2 cm.\n   Error medido con cinta, en cm (Enter = no medido):")
-      + chk("Vuelta 1", "Vuelta 2") + ojo("Anota también cuando falle. Un intento malo también es un dato."), fig("f_medir.svg", "Mide de la cruz al centro del eje trasero. Los números de la izquierda son un ejemplo."))
-
-slide("5", "O que lo haga solo", p("Con <code>navegar</code> corriendo y el carro en la marca:") + t("A", "./carro.sh automatico") + t("A", "./carro.sh automatico ver")
-      + lista("Elige 10 puntos lejos de paredes y muebles, y los recorre <b>2 veces</b>.", "Al final de cada vuelta regresa a la marca y espera 20 s: ahí se puede medir con cinta.",
-              "En cada punto mide dónde quedó con el <b>LiDAR contra el mapa</b>.", "Corre dentro del carro: sigue aunque la laptop cambie de WiFi."),
-      sale("[3/22] vuelta 1, auto3\n   LLEGO en 30 s · error según el LiDAR 3 cm · el filtro cree 0 cm · ORB-SLAM3 solo 3 cm\n\n===== RESUMEN: 20 de 20 metas (100 %) =====")
-      + alto("Alguien se queda junto al carro todo el tiempo. ENTER en el freno detiene toda la prueba.")
-      + ojo("El LiDAR contra el mapa es una referencia medida, no la cinta. En el reporte se dice así."), "ancha")
-slide("6", "Ponle una caja sorpresa", p("Mándalo a una meta de <b>4 m o más</b>. Cuando ya vaya andando, pon la caja a media ruta.") + chk("Se detuvo", "Retrocedió", "Rodeó la caja y llegó") + p("Espera unos 2 segundos antes de retroceder; es normal."), fig("f_caja.svg"))
-slide("6", "Las vistas para el video", p("Cada una en su terminal (todas empiezan con <code>cd</code> a la carpeta). Ábrelas <b>después</b> de las 20 metas: cargan el WiFi.")
-      + tabla(("Comando", "Qué se ve"), ("<code>./carro.sh rviz3d</code>", "RViz 3D: nube de puntos de ORB-SLAM3, keyframes (azul), grafo de covisibilidad (verde), cierres de lazo (rojo), ruta RRT*"),
-              ("<code>./carro.sh slam</code>", "La imagen de ORB-SLAM3: puntos que sigue, color = distancia, con su movimiento"),
-              ("<code>./carro.sh tablero</code>", "Cuaterniones, filtro de Kalman, LiDAR, YOLO y error por meta, en vivo"),
-              ("<code>./carro.sh yolo</code>", "YOLO11 (PyTorch): una persona frente al carro lo detiene")),
+# ============================================================== 3. LAS VISTAS
+slide("3", "RViz: el mapa", t("B", CD + "\n./carro.sh rviz")
+      + lista("Gris = no explorado, blanco = libre, negro = paredes. Los <b>muebles que vio YOLO</b> salen con su nombre.",
+              "Al mandar una meta: línea <b>verde</b> = la ruta de RRT*; el árbol azul = los caminos que probó.",
+              "<b>2D Goal Pose</b>: clic en el destino y suelta (la flecha ya no importa: va solo al punto).",
+              "<b>Publish Point</b> en una orilla y luego en la otra = <b>pared virtual</b> (cierra una puerta).",
+              "En modo explorar: fronteras naranjas, metas posibles azules, la meta en verde."),
+      fig("f_rviz_meta.svg"))
+slide("3", "Tablero: cuaterniones y filtro de Kalman", t("G", CD + "\n./carro.sh tablero")
+      + p("Corre dentro del carro y se ve en la terminal. Agrándala. Si pide contraseña, está al inicio de <code>COMANDOS_PRESENTACION_FINAL.txt</code>; al escribirla no se ve nada.")
+      + di("«ORB-SLAM3 da la orientación como <b>cuaternión</b> (|q| = 1); de ahí sale el ángulo yaw. El <b>filtro de Kalman</b> junta cámara, ruedas, giroscopio y LiDAR; "
+           "si una medida es demasiado rara (d² mayor que 16.27, la prueba χ² al 99.9 %), la rechaza. Abajo: qué tanto se separaron las ruedas solas.»"),
       sale("ORB-SLAM3 (cámara RGB-D)   estado: OK\n  cuaternión  w=+0.9617 x=+0.0000 y=+0.0000 z=+0.2743 |q|=1.0000\n  → ángulos   roll=+0.0° pitch=+0.0° yaw=+31.8°\n"
-           "FILTRO DE KALMAN EXTENDIDO  x̂ = [x, y, θ]\n  incertidumbre σx= 0.3 cm  σy= 0.3 cm  σθ= 0.2°\n  corrección ORB d² = 0.94 vs χ²(3) = 16.27 → aceptada\n  LiDAR vs mapa guardado: 0.96 ███████████████████· cuadra\n"
-           "ODOMETRÍA DE RUEDAS  se separó del EKF 0.12 m\nYOLO11 (PyTorch)  persona cerca: no")
-      + p("Así se ve el tablero (ejemplo del simulador). Agranda la terminal para que quepa."), "ancha")
-slide("6", "Graba el video", chk("3 metas <b>sin cortes</b>, con pantalla y carro en cuadro", "La caja sorpresa", "RViz 3D y la imagen de ORB-SLAM3", "El tablero (cuaterniones y Kalman)", "YOLO frenando ante una persona") + p("Grabar pantalla en Ubuntu: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Mayús</kbd>+<kbd>R</kbd> inicia y detiene.")
-      + p("El video final dura <b>5 minutos como máximo</b>. El guion está en <code>reporte/GUION_VIDEO_Y_DEMO.md</code>."), fig("f_video.svg"))
+           "FILTRO DE KALMAN EXTENDIDO  x̂ = [x, y, θ]\n  incertidumbre σx= 0.3 cm  σy= 0.3 cm  σθ= 0.2°\n  corrección ORB d² = 0.94 vs χ²(3) = 16.27 → aceptada\n"
+           "  LiDAR vs mapa guardado: 0.96\nODOMETRÍA DE RUEDAS  se separó del EKF 0.12 m\nYOLO11 (PyTorch)  persona cerca: no")
+      + p("Salir: <kbd>Ctrl</kbd>+<kbd>C</kbd>. Solo escucha: no manda nada al carro."), "ancha")
+slide("3", "La cámara y lo que ve ORB-SLAM3", t("E", CD + "\n./carro.sh camara") + t("F", CD + "\n./carro.sh slam")
+      + p("Teclas en las dos ventanas: <kbd>f</kbd> pantalla completa, <kbd>q</kbd> o <kbd>Esc</kbd> cerrar.")
+      + di("«Estos puntos son esquinas y texturas que ORB-SLAM3 reconoce; el color es la distancia. Con ellos sabe cuánto se movió la cámara y reconoce el lugar al volver.»"),
+      ojo("Llegan comprimidas (unas 7 imágenes por segundo): la imagen cruda satura el WiFi. Ciérralas antes de mandar metas.")
+      + p("<b>¿Ventana negra?</b> ORB-SLAM3 todavía no arranca o no hay WiFi del carro: revisa <code>./carro.sh estado</code>."))
+slide("3", "RViz 3D: la nube y el grafo de ORB-SLAM3", t("B", CD + "\n./carro.sh rviz3d")
+      + lista("Nube de puntos 3D del mapa de ORB-SLAM3.", "<b>Keyframes</b> (azul): las fotos clave que guardó al mapear.",
+              "<b>Grafo de covisibilidad</b> (verde) y <b>cierres de lazo</b> (rojo): cómo se conectan esas fotos.", "La ruta y el carro, igual que en el RViz normal.")
+      + di("«Así se ve el mapa que hizo la cámara. Cuando reconoció un lugar por el que ya había pasado, cerró el lazo (rojo) y corrigió lo acumulado.»"),
+      ojo("Es la vista más pesada. Ábrela para explicar y ciérrala; para las metas basta el RViz normal.") + chk("Lo abrí y lo cerré antes de las metas"))
+slide("3", "YOLO: personas y muebles", t("H", CD + "\n./carro.sh yolo")
+      + lista("YOLO11 con PyTorch, en la laptop, sobre la cámara del carro (unos 30 ms por imagen).",
+              "<b>Persona cerca:</b> avisa al carro y este se detiene.", "<b>Muebles</b> (sillas, mesas): con la profundidad de la cámara los marca como inaccesibles; salen con nombre en RViz."),
+      alto("Ciérralo mientras van a las metas de los asesores: con la persona que cuida el carro enfrente, YOLO lo detiene.")
+      + p("Ábrelo solo en el minuto de la persona (etapa 4) y luego <kbd>Ctrl</kbd>+<kbd>C</kbd>.") + p("<b>Dice que no encuentra el entorno?</b> Debe existir <code>~/venvs/yolo_ros</code> en la laptop."))
+slide("3", "Monitor y mando: solo si hacen falta", t("I", CD + "\n./carro.sh monitor") + p("Al mapear (con mando o solo): en <b>ROJO</b> si ORB-SLAM3 se está perdiendo o si van muy rápido, y qué muebles lleva YOLO.")
+      + t("C", "mando max_speed:=0.12") + lista("Mantén <b>L1</b>; <b>R2</b> avanza, <b>L2</b> retrocede, stick izquierdo gira.", "Al soltar L1 el mando se calla: ya no estorba a la navegación."),
+      alto("Nunca abras <code>mando</code> sin <code>max_speed:=0.12</code>.") + ojo("Para la demo, el mando solo sirve para rescatar el carro si queda atorado. Ciérralo después.")
+      + fig("f_mando.svg"))
 
-slide("7", "Guarda todo y despídete", t("A", "./carro.sh terminar\n./carro.sh traer\n./carro.sh restaurar") + t("A", "nmcli con up wls-Robotica\npython3 evaluar_carro.py --mapa lab3 --corridas 121929 123947 131506 20261207") + chk("Se copiaron los datos a la laptop", "Se crearon las gráficas", "Apagué el carro y quité las cintas"),
-      p("<code>restaurar</code> regresa la cámara como la usan los demás equipos.") + p("Las gráficas y números quedan en <code>reporte/figuras</code>. Con eso se llena lo que falta del reporte.") + p("<b>Entrega: 12 de diciembre, 7 am.</b>"), "ancha")
-slide("?", "Si algo falla", tabla(("Qué pasa", "Qué hacer"), ("ros2 no muestra nada", "Revisa el WiFi <b>carrito</b> y corre <code>ros2 daemon stop</code>"), ("subir dice «!!!! NO COMPILÓ»", "Se quedó la versión anterior, que funciona: sigue"), ("«el LiDAR no cuadra ahí» en la marca", "Mapa equivocado o partido: <code>navegar lab3</code>"),
-      ("SIN POSE, o EKF esperando", "Lleva el carro a la marca, viendo como al inicio"), ("<code>metas</code> no mueve el carro", "Foto de lo que imprime; mientras, 2D Goal Pose en RViz"), ("LiDAR menor a 0.5", "Cambió el lugar o el mapa salió mal: mapea otra vez"), ("SIN RUTA", "La meta está sin explorar o a menos de 25 cm de algo"),
-      ("OTRO NODO manda velocidad", "Cierra la terminal C"), ("No retrocede", "Repite la calibración"), ("Se va al lado contrario", "ENTER en D y repite la calibración"), ("Se para a 70 cm de una pared", "Es normal: es el freno de fábrica"), ("YOLO: «No llegan imágenes»", "¿<code>navegar</code> corriendo? Cierra <code>camara</code> y <code>slam</code>"),
-      ("TrackRGBD pasa de 66 seguido", "Pon <code>orb_features: 1000</code> en orbslam3.yaml y corre <code>subir</code>")), "", "sola")
+# ============================================================== 4. LA DEMO
+slide("4", "El plan de 20 minutos",
+      tabla(("Minuto", "Qué", "Quién / dónde"),
+            ("Antes", "Carro en la marca, <code>navegar lab8</code>, ORB OK y LiDAR ≥ 0.7; " + L("B") + ", " + L("D") + " y " + L("G") + " abiertas", "Persona 1"),
+            ("0–3", "Explicar el sistema (diagrama)", "Persona 3"),
+            ("3–5", "Que vean que sabe dónde está: tablero, cámara, ORB-SLAM3, 3D", L("G") + " " + L("E") + " " + L("F") + " 3D"),
+            ("5–7", "Una meta conocida: una marca del piso", L("A")),
+            ("7–14", "<b>Los puntos que pidan los asesores</b>", L("B") + " o " + L("A")),
+            ("14–16", "Caja sorpresa y persona frente al carro (YOLO)", "Persona 2, " + L("H")),
+            ("16–18", "Opcional: el carro mapea solo (si funcionó en el ensayo)", L("A") + " " + L("B")),
+            ("18–20", "Resultados y preguntas", "Persona 3"))
+      + ojo("Lo que más cuenta son los minutos 7 a 14: que el carro vaya solo a donde pidan. Si algo se atrasa, recorten los minutos 3–5 y 16–18."), "", "sola")
+slide("4", "Minutos 0–3: explica el sistema",
+      lista("<b>¿Dónde estoy?</b> ORB-SLAM3 (cámara) reconoce el lugar.", "<b>¿Seguro?</b> Un filtro de Kalman junta cámara, ruedas, giroscopio y LiDAR. El LiDAR es el árbitro: si la cámara dice un disparate, la contradice.",
+            "<b>¿Qué hay alrededor?</b> Un plano de cuadritos de 5 cm: libre, ocupado o desconocido; YOLO agrega los muebles que el LiDAR no ve.",
+            "<b>¿Por dónde voy?</b> RRT* busca una ruta libre y la suaviza, porque el carro no gira en su lugar.", "<b>¿Cómo manejo?</b> Pure pursuit: persigue un punto 40 cm adelante en la ruta.")
+      + di("«Probamos todo primero en Gazebo y luego en el carro. En el carro encontramos diferencias que la simulación no mostraba; les contamos algunas al final.»"),
+      fig("f_idea.svg"))
+slide("4", "Minutos 3–5: que vean que sabe dónde está",
+      chk("Tablero " + L("G") + ": cuaternión y filtro de Kalman en vivo", "Cámara " + L("E") + " y ORB-SLAM3 " + L("F") + ": los puntos que sigue",
+          "RViz 3D: la nube y el grafo (y ciérralo)", "Cierra " + L("E") + ", " + L("F") + " y el 3D antes de seguir")
+      + p("<b>Opcional, si hay tiempo:</b> Persona 2 levanta el carro y lo pone un metro a un lado. En RViz el carro brinca a su nuevo lugar: ORB-SLAM3 se reubicó y el LiDAR lo confirmó."),
+      di("«Las ruedas solas se equivocan metros en una vuelta; por eso hace falta el SLAM. Aquí el filtro tiene una incertidumbre de milímetros.»"))
+slide("4", "Minutos 5–7: una meta conocida", t("A", "./carro.sh metas ir m9 --mapa lab8")
+      + sale("Meta (-1.50, -5.33, sin orientación). El carro está en (0.00, 0.00, 0°).\n   Plan: … m por la ruta …\n   siguiendo: meta a 1.20 m, v=0.09 …\nLLEGO en 40 s")
+      + p("Las marcas m1 a m17 están en el piso. Al llegar, Persona 4 muestra con la cinta que el <b>eje trasero</b> quedó sobre la cruz."),
+      fig("f_lab8_marcas.png", "Mapa lab8 y las 17 marcas. Azul: el recorrido que hizo solo el 8-dic, de m6 a m17 (11 de 11)."))
+slide("4", "Minutos 7–14: los puntos que pidan los asesores",
+      p("<b>Forma 1, la más clara: en RViz.</b> Que el asesor señale el lugar en la pantalla o en el piso; Persona 1 da <b>2D Goal Pose</b> ahí.")
+      + p("<b>Forma 2: con coordenadas</b>, en metros desde la marca de inicio: <b>x</b> hacia donde miraba el carro al empezar, <b>y</b> a su izquierda.")
+      + t("A", "./carro.sh metas ir 2.0 -3.5")
+      + chk("El punto está en zona <b>blanca</b> del mapa", "A más de 30 cm de paredes y muebles", "Persona 2 junto al carro; Persona 1 con el cursor en " + L("D")),
+      di("«La línea verde es la ruta de RRT*; el árbol azul, los caminos que probó. Va despacio, unos 15 cm por segundo, porque la cámara necesita ver bien.»")
+      + tabla(("Si responde…", "Qué pasa y qué decir"), ("SIN RUTA", "El punto está pegado a algo o sin explorar: pidan uno a 30 cm"),
+              ("Se detiene y retrocede", "Vio algo muy cerca: retrocede, vuelve a planear y sigue (normal)"),
+              ("Da una vuelta en tres tiempos", "La meta quedó atrás y no puede girar en su lugar (normal)"))
+      + ojo("Todas las metas van solo al <b>punto</b>: la flecha de 2D Goal Pose ya no obliga a llegar con esa orientación (así fue el 11 de 11 del 8-dic). La guía del proyecto pide el punto."), "ancha")
+slide("4", "Minutos 14–16: caja sorpresa y persona",
+      p("<b>Caja:</b> manda una meta de 3 m o más; cuando ya vaya andando, Persona 2 pone la caja a media ruta.")
+      + chk("Se detuvo antes de tocarla", "Retrocedió y buscó otra ruta", "La rodeó y llegó")
+      + p("<b>Persona:</b> abre YOLO, manda una meta y que alguien se pare enfrente. Luego cierra YOLO.") + t("H", CD + "\n./carro.sh yolo")
+      + chk("Se detuvo con la persona", "Siguió cuando se quitó", "Cerré YOLO"),
+      fig("f_caja.svg"))
+slide("4", "Minutos 16–18 (opcional): el carro mapea solo",
+      p("<b>Solo si funcionó en el ensayo.</b> Muestra que ya no hace falta manejar con el mando para hacer el mapa.")
+      + t("A", "./carro.sh terminar\n./carro.sh explorar demo1\n./carro.sh explorar ver")
+      + lista("En RViz: el mapa nuevo crece; naranja = fronteras, verde = a dónde va.", "A los 2 minutos: ENTER en " + L("D") + " (se pausa) y <code>./carro.sh explorar terminar</code>.")
+      + di("«Busca la orilla entre lo que ya conoce y lo que no (exploración por fronteras, Yamauchi 1997), va ahí con el mismo planificador y repite. En simulación mapeó 5 cuartos solo, 99.9 % del área; con el regreso, en 11 minutos.»")
+      + ojo("Para volver a navegar después: <code>./carro.sh terminar</code> y <code>./carro.sh navegar lab8</code> (1 minuto)."),
+      fig("f_explorar_sim.png", "Simulación: departamento de 5 cuartos mapeado solo. Rojo: las paredes reales; gris: el mapa que hizo."))
+slide("4", "Minutos 18–20: resultados y cierre",
+      tabla(("Prueba", "Resultado"), ("Gazebo, 20 metas", "<b>20 de 20</b>, 3.4 cm de error real en promedio"),
+            ("Carro, 4-dic (mapa lab3)", "4 de 4 metas"), ("Carro, 8-dic (mapa lab8): fue solo a las marcas", "<b>11 de 11</b>, m7 a m17, sin paradas ni retrocesos"),
+            ("Error al llegar (8-dic)", "El carro cree 2.8 cm; el LiDAR contra lo que midió al marcar, 5.3 cm (máx. 13 cm)"),
+            ("Mapeo autónomo (simulación)", "99.9 % del área de 5 cuartos, sin mando (11 min con el regreso)"))
+      + di("«La cinta no alcanzó a medir errores tan chicos: la referencia fue el LiDAR, comparando dónde quedó el carro con dónde estaba cuando hicimos la marca.»")
+      + p("Cierre: «Gracias. ¿Preguntas?»"), fig("f_lab8_marcas.png"))
+
+# ============================================================== 5. QUÉ DECIR
+slide("5", "Del simulador al carro: lo que aprendimos",
+      tabla(("En el carro real", "Qué causaba", "Qué hicimos"),
+            ("El LiDAR ve partes del propio carro", "La reversa siempre «bloqueada»", "Se ignoran esos puntos"),
+            ("La reversa recibe menos fuerza (y en el piso, a veces más)", "No retrocedía / retrocedía brusco", "Compensación calibrada, rampa y tope con la velocidad medida"),
+            ("El carro guarda la última velocidad", "Si se cae la WiFi seguiría andando", "Vigilante a bordo: lo detiene en 0.5 s"),
+            ("ORB-SLAM3 se perdió en una vuelta rápida", "El mapa quedó partido en dos", "Mapear despacio; aviso en <code>estado</code>"),
+            ("Una línea falsa en el mapa del LiDAR", "No pasaba de m11 a m12", "Ruta aprendida: si ya pasó por ahí al mapear, sigue ese camino"),
+            ("La gente y la cámara sumaban obstáculos", "Cerraban pasillos y daba vueltas largas", "Al navegar, el mapa no cambia"),
+            ("El mando mandaba ceros todo el tiempo", "Avanzaba a tirones con el mando abierto", "El mando se calla sin L1"))
+      + di("«La simulación puede ser exacta en geometría y aun así esconder problemas de señales, tiempos y motores.»"), "", "sola")
+slide("5", "Qué es nuestro y qué usamos", tabla(("Parte", "De dónde viene"),
+            ("ORB-SLAM3", "Librería abierta (Campos et al., 2021). Le corregimos un error de compilación, la recuperación al perderse y que arranque en el mapa guardado"),
+            ("Filtro de Kalman, árbitro LiDAR, rejilla, RRT*, seguidor", "<b>Escritos por nosotros</b> en Python (ROS 2)"),
+            ("Mapeo autónomo por fronteras", "<b>Nuestro</b>, con la idea de Yamauchi (1997)"),
+            ("YOLO11", "Modelo preentrenado (COCO), sin reentrenar; lo usamos en la laptop con PyTorch"),
+            ("El carro (AutoMiny)", "Su código de fábrica: motores, sensores y su propio freno de emergencia"))
+      + di("«Usamos un asistente de IA para programar y revisar; las decisiones y las pruebas en el carro son nuestras.»"), "", "sola")
+
+# ============================================================== 6. PREGUNTAS
+slide("6", "Preguntas probables (1 de 2)", tabla(("Pregunta", "Respuesta corta"),
+            ("¿Por qué no solo ORB-SLAM3?", "Da puntos sueltos, no dice por dónde se puede pasar, y a veces salta a un lugar falso: en Gazebo se equivocó hasta 4.7 m y el filtro nunca más de 12 cm"),
+            ("¿Por qué no solo LiDAR?", "Un plano se parece en muchos lugares; la cámara reconoce dónde está. El LiDAR mide bien las distancias. Usamos los dos"),
+            ("¿Qué hace el filtro de Kalman?", "Predice con ruedas y giroscopio y corrige con cámara y LiDAR; rechaza medidas raras con la prueba χ² (99.9 %)"),
+            ("¿Dónde usan cuaterniones?", "ORB-SLAM3 da la orientación 3D como cuaternión; de ahí sacamos el ángulo del carro (el tablero lo muestra)"),
+            ("¿Por qué RRT* y no A*?", "Explora bien espacios grandes y mejora la ruta con el tiempo; luego redondeamos las esquinas porque el carro no gira en su lugar"),
+            ("¿Qué pasa si ORB-SLAM3 se pierde?", "Sigue con ruedas, giroscopio y LiDAR contra el mapa; si no puede, se detiene")), "", "sola")
+slide("6", "Preguntas probables (2 de 2)", tabla(("Pregunta", "Respuesta corta"),
+            ("¿Cómo saben que llega bien?", "En Gazebo contra la posición verdadera (3.4 cm). En el carro, marcas en el piso: el 8-dic 11 de 11; el LiDAR dice 5.3 cm en promedio"),
+            ("¿Usan marcas o códigos en el piso?", "No. La cinta es solo para que nosotros midamos"),
+            ("¿Dónde está la IA / PyTorch?", "YOLO11 en la laptop: frena ante personas y marca muebles que el LiDAR no ve"),
+            ("¿Cómo hace el mapa solo?", "Exploración por fronteras: va a la orilla de lo conocido, mira, y repite; al final regresa por el mismo camino"),
+            ("¿Qué no funciona todavía?", "La orientación final no es precisa; RRT* a veces traza curvas más cerradas de lo que gira el carro (en puertas); el mapeo autónomo no se ha probado tanto en el carro"),
+            ("¿Qué harían con más tiempo?", "Un planificador que respete el radio de giro desde el principio y actualizar el mapa cuando cambian los muebles")), "", "sola")
+
+# ============================================================== ?. SI ALGO FALLA
+slide("?", "Si algo falla", tabla(("Qué pasa", "Qué hacer"),
+            ("<code>ros2</code> no muestra nada / «NO SE VE»", "Revisa el WiFi <b>carrito</b> y corre <code>ros2 daemon stop</code>"),
+            ("No sale ORB OK", "Lleva el carro a la marca de inicio, viendo como al mapear; gíralo un poco con la mano"),
+            ("LiDAR menor a 0.6", "Movieron muebles: usen el mapa nuevo de la víspera, o muéstrenlo en otra zona"),
+            ("SIN RUTA", "Meta pegada a algo o sin explorar: un punto a 30 cm, en zona blanca"),
+            ("¡OTRO NODO manda velocidad!", "Cierra el mando (" + L("C") + ")"),
+            ("Se detiene y no sigue", "Algo está a menos de 20 cm: quítalo; si no, ENTER en " + L("D") + " y manda la meta otra vez"),
+            ("Va y viene en una puerta", "ENTER en " + L("D") + ", sácalo con el mando (L1) y manda la meta otra vez"),
+            ("Se detiene con una persona cerca", "Es YOLO: ciérralo"),
+            ("explorar: «PAUSADO … atorado»", "Sácalo con el mando y <code>./carro.sh explorar continuar</code>"),
+            ("Batería baja (va lento o no retrocede)", "Cambia la batería; luego <code>navegar lab8</code> otra vez")), "", "sola")
+slide("?", "Al terminar", t("A", "./carro.sh terminar\n./carro.sh traer\n./carro.sh restaurar\nnmcli con up wls-Robotica"),
+      chk("Dijo «navegación cerrada» y «ORB-SLAM3 detenido»", "Se copiaron los datos a la laptop (<code>traer</code>)", "Cámara restaurada para los demás equipos (<code>restaurar</code>)", "Carro apagado y cargando")
+      + p("<b>Entrega: 12 de diciembre, 7 am:</b> reporte (6 a 12 páginas) y video (5 minutos como máximo)."))
 
 CSS = """
 /* Plan: instructivo de armado. Una slide por acción; cada terminal tiene letra y color fijos; el rojo solo es ALTO o peligro. */
-:root{--bg:#e9eef1;--panel:#fbfcfd;--ink:#14242d;--muted:#51646f;--line:#c5d0d6;--a:#17609c;--b:#1c7a4c;--c:#6a479f;--d:#c0282d;--tape:#e3b21c;--ok:#1c7a4c;--car:#2f4350;--floor:#dbe3e7;--code:#14242d;--codefg:#eaf1f4;
+:root{--bg:#e9eef1;--panel:#fbfcfd;--ink:#14242d;--muted:#51646f;--line:#c5d0d6;--a:#17609c;--b:#1c7a4c;--c:#6a479f;--d:#c0282d;--e:#0e7480;--f:#b4501a;--g:#7a5c00;--h:#a3306f;--i:#4b5b67;--tape:#e3b21c;--ok:#1c7a4c;--car:#2f4350;--floor:#dbe3e7;--code:#14242d;--codefg:#eaf1f4;
 --t:Ubuntu,"Segoe UI",system-ui,sans-serif;--m:"Ubuntu Mono","Cascadia Mono",ui-monospace,monospace}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a20;--panel:#182730;--ink:#e6eef2;--muted:#9db0ba;--line:#33464f;--a:#6cb2ee;--b:#63c791;--c:#b79be6;--d:#ff7f7c;--tape:#f0c74a;--ok:#63c791;--car:#8ba3b0;--floor:#22343e;--code:#0a1216;--codefg:#dfe9ee;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#0f1a20;--panel:#182730;--ink:#e6eef2;--muted:#9db0ba;--line:#33464f;--a:#6cb2ee;--b:#63c791;--c:#b79be6;--d:#ff7f7c;--tape:#f0c74a;--ok:#63c791;--car:#8ba3b0;--floor:#22343e;--code:#0a1216;--codefg:#dfe9ee;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a20;--panel:#182730;--ink:#e6eef2;--muted:#9db0ba;--line:#33464f;--a:#6cb2ee;--b:#63c791;--c:#b79be6;--d:#ff7f7c;--e:#5fc6cf;--f:#f39a62;--g:#e0bd4f;--h:#f08cc0;--i:#a9b8c2;--tape:#f0c74a;--ok:#63c791;--car:#8ba3b0;--floor:#22343e;--code:#0a1216;--codefg:#dfe9ee;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1a20;--panel:#182730;--ink:#e6eef2;--muted:#9db0ba;--line:#33464f;--a:#6cb2ee;--b:#63c791;--c:#b79be6;--d:#ff7f7c;--e:#5fc6cf;--f:#f39a62;--g:#e0bd4f;--h:#f08cc0;--i:#a9b8c2;--tape:#f0c74a;--ok:#63c791;--car:#8ba3b0;--floor:#22343e;--code:#0a1216;--codefg:#dfe9ee;color-scheme:dark}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:18px/1.5 var(--t);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 main{max-width:1240px;margin:0 auto;padding-block:22px 96px}
@@ -162,7 +314,7 @@ p,ul{margin:0;max-width:62ch}ul{padding-left:1.2em}li+li{margin-top:6px}
 code,kbd{font-family:var(--m);background:var(--floor);border-radius:4px;padding:1px 6px;font-size:.95em}kbd{border:1px solid var(--line)}
 .fig{margin:0;background:var(--panel);border:1px solid var(--line);padding:14px}.fig svg{display:block;width:100%;height:auto;max-height:62vh;font-family:var(--t)}.fig img{display:block;width:100%;height:auto;max-height:60vh;object-fit:contain;background:#fff}
 figcaption{font-size:15px;color:var(--muted);margin-top:8px}.falta{padding:60px 0;text-align:center;color:var(--d)}
-.term{border:2px solid var(--k);min-width:0}.tA{--k:var(--a)}.tB{--k:var(--b)}.tC{--k:var(--c)}.tD{--k:var(--d)}
+.term{border:2px solid var(--k);min-width:0}.tA{--k:var(--a)}.tB{--k:var(--b)}.tC{--k:var(--c)}.tD{--k:var(--d)}.tE{--k:var(--e)}.tF{--k:var(--f)}.tG{--k:var(--g)}.tH{--k:var(--h)}.tI{--k:var(--i)}
 .barra{display:flex;align-items:center;gap:10px;background:var(--k);color:var(--panel);padding:4px 10px;font-size:16px}.barra b{font-size:20px}
 .copia{margin-left:auto;font:inherit;font-size:15px;border:1px solid currentColor;background:transparent;color:inherit;padding:2px 12px;cursor:pointer}
 .copia:hover{background:var(--panel);color:var(--k)}
@@ -171,7 +323,7 @@ figcaption{font-size:15px;color:var(--muted);margin-top:8px}.falta{padding:60px 
 .chks{display:flex;flex-direction:column;gap:8px}.chk{display:flex;gap:12px;align-items:flex-start;cursor:pointer}.chk input{width:22px;height:22px;margin:3px 0 0;flex:none;accent-color:var(--ok)}.chk input:checked+span{color:var(--muted);text-decoration:line-through}
 .ojo,.peligro{padding:10px 14px;border:2px solid var(--tape);background:var(--panel)}.peligro{border-color:var(--d)}.peligro b:first-child{color:var(--d)}
 .tw{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--panel)}th,td{text-align:left;padding:8px 12px;border:1px solid var(--line);vertical-align:top}th{background:var(--floor);font-weight:600}
-.la{color:var(--a)}.lb,.bien{color:var(--b)}.lc{color:var(--c)}.ld,.mal{color:var(--d)}
+.la{color:var(--a)}.lb,.bien{color:var(--b)}.lc{color:var(--c)}.ld,.mal{color:var(--d)}.le{color:var(--e)}.lf{color:var(--f)}.lg{color:var(--g)}.lh{color:var(--h)}.li{color:var(--i)}.di{margin:0;max-width:62ch;padding:10px 14px;border:2px solid var(--a);background:var(--panel)}.di b:first-child{color:var(--a)}
 .ruta{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line)}.ruta li{display:flex;gap:16px;align-items:center;padding:10px 16px;margin:0}.ruta li+li{border-top:1px solid var(--line)}
 .ruta b{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--tape);color:#14242d;flex:none}.ruta em{margin-left:auto;font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums}
 nav{position:fixed;inset:auto 0 0 0;background:var(--panel);border-top:1px solid var(--line);padding:8px max(16px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;gap:12px;align-items:center;justify-content:center}
@@ -180,6 +332,7 @@ nav button,nav select{font:inherit;font-size:17px;padding:8px 16px;border:1px so
 :focus-visible{outline:3px solid var(--tape);outline-offset:2px}
 @media(max-width:860px){.cols,.ancha .cols{grid-template-columns:minmax(0,1fr)}body{font-size:17px}#num{display:none}nav button{padding:8px 12px}}
 """
+
 JS = """
 (function(){
 var s=[].slice.call(document.querySelectorAll('main section')),i=0,sel=document.getElementById('ir'),a=document.getElementById('ant'),g=document.getElementById('sig'),n=document.getElementById('num');
@@ -194,22 +347,24 @@ document.querySelectorAll('.copia').forEach(function(b){b.onclick=function(){var
  function fin(t){b.textContent=t;setTimeout(function(){b.textContent='Copiar'},1600)}
  function viejo(){marca();var ok=false;try{ok=document.execCommand('copy')}catch(e){}fin(ok?'Copiado':'Usa Ctrl+C')}
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(c.textContent).then(function(){fin('Copiado')},viejo);else viejo()}});
-document.querySelectorAll('.chk input').forEach(function(x){var k='carrito-'+x.id;try{x.checked=localStorage.getItem(k)==='1'}catch(e){}x.onchange=function(){try{localStorage.setItem(k,x.checked?'1':'0')}catch(e){}}});
+document.querySelectorAll('.chk input').forEach(function(x){var k='final-'+x.id;try{x.checked=localStorage.getItem(k)==='1'}catch(e){}x.onchange=function(){try{localStorage.setItem(k,x.checked?'1':'0')}catch(e){}}});
 leer()})();
 """
+
 secs, opts, prev = "", "", None
+nombres = dict((e[0], e[1]) for e in ETAPAS)
 for k, (et, tit, izq, der, cl) in enumerate(S):
-    nom = dict((e[0], e[1]) for e in ETAPAS)[et]
+    nom = nombres[et]
     secs += '<section id="s%d" class="%s"><div class="et"><b>%s</b> %s</div><h1>%s</h1><div class="cols"><div class="col">%s</div>%s</div></section>\n' % (
         k + 1, cl, et, nom, tit, izq, '<div class="col">%s</div>' % der if der else "")
     if et != prev:
-        opts += ("</optgroup>" if prev is not None else "") + '<optgroup label="%s">' % E(("Etapa %s: " % et if et.isdigit() and et != "0" else "") + nom)
+        opts += ("</optgroup>" if prev is not None else "") + '<optgroup label="%s">' % E(("%s. " % et if et.isdigit() else "") + nom)
         prev = et
     opts += '<option value="%d">%s</option>' % (k, E(tit))
 opts += "</optgroup>"
-cuerpo = ('<meta name="claude:viewport-fit-sides" content="cover">\n<title>Carrito en físico</title>\n<style>%s</style>\n<main>\n%s</main>\n'
+cuerpo = ('<meta name="claude:viewport-fit-sides" content="cover">\n<title>Presentación final</title>\n<style>%s</style>\n<main>\n%s</main>\n'
           '<nav aria-label="Slides"><button type="button" id="ant">Atrás</button><select id="ir" aria-label="Ir a">%s</select><span id="num"></span><button type="button" id="sig">Siguiente</button></nav>\n<script>%s</script>\n') % (CSS, secs, opts, JS)
-open(os.path.join(G, "SLIDES_LABORATORIO.html"), "w", encoding="utf-8").write(
+open(os.path.join(G, "SLIDES_PRESENTACION_FINAL.html"), "w", encoding="utf-8").write(
     '<!doctype html>\n<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>[hidden]{display:none!important}img{max-width:100%%}</style></head><body>\n%s</body></html>\n' % cuerpo)
 if len(sys.argv) > 1:
     open(sys.argv[1], "w", encoding="utf-8").write(cuerpo)
