@@ -1,5 +1,15 @@
 # CONTINUAR — Proyecto final IntRob 2026: navegación autónoma con SLAM (AutoMiny 88)
 
+> ## 10 de diciembre de 2026: mapeo autónomo (rama `mapeo-autonomo`)
+> - Alternativa al mando para hacer un mapa nuevo: `./carro.sh explorar NOMBRE` (ver CARRO_REAL.md, "Alternativa: mapeo
+>   autónomo"). Código: `explorar.py` (fronteras, sin ROS), `explorador_node.py`, `nav.launch modo:=explorar`.
+> - Probado solo en simulación: `python3 test/explorar_rapido.py --mundo casa` (sin ROS, segundos) y
+>   `python3 test/prueba_explorar.py` (ROS completo, ~10 min). En el carro real todavía NO.
+> - La rama sale de `carro-real` con la reversión de los 25 cm (commit c6fdfc0). Para el carro: `git switch
+>   mapeo-autonomo` y `./carro.sh subir` ANTES de navegar (el carro todavía tiene la versión de 25 cm).
+> - Pendiente en el carro: probar `explorar` en un cuarto controlado con el freno a la mano, medir tiempo, metros y
+>   área contra el mapeo con mando (tabla de la sección 8 de navegacion_autonoma/contexto_mapeo_autonomo.md).
+>
 > ## Estado al 8 de diciembre de 2026, 14:30 (lo más reciente; rama `carro-real`)
 > Para seguir en una sesión nueva: *"lee CONTINUAR.md (sección 8-dic) y sigue con la teoría de errores del reporte"*.
 >

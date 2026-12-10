@@ -65,6 +65,8 @@ class Explorador(Node):
         self.orb_gracia = p("orb_gracia_s", 1.5).value
         self.orb_espera = p("orb_espera_s", 4.0).value             # quieto esperando a ORB antes de regresar
         self.orb_max = p("orb_max_s", 60.0).value                  # perdido más que esto: se detiene la exploración
+        self.orb_max_veces = p("orb_max_veces", 3).value           # tantas pérdidas: se detiene la exploración
+        self.orb_veces = 0
         self.usar_orb = p("usar_orb", True).value
         self.espera_inicial = p("espera_inicial_s", 3.0).value
         self.results_dir = os.path.expanduser(p("results_dir", "~/carrito_nav/resultados").value)
@@ -295,12 +297,19 @@ class Explorador(Node):
         if perdido < self.orb_gracia:
             return False
         if not self.estado.startswith("ORB perdido"):
-            self.get_logger().warn("ORB-SLAM3 perdió el seguimiento: detengo la ruta")
+            self.orb_veces += 1
+            self.get_logger().warn("ORB-SLAM3 perdió el seguimiento (%d de %d): detengo la ruta" % (self.orb_veces, self.orb_max_veces))
             self.cancelar_ruta()
+            # no volver a lo mismo: se vetan la meta y el lugar donde se perdió (si no, regresa y se vuelve a perder)
+            self.vetadas.append(self.pose[:2])
             if self.meta is not None and self.meta["tipo"] == "frontera":
+                self.vetadas.append(self.meta["xy"])
                 self.registrar(self.meta, "interrumpida: ORB perdido")
             self.meta = None
             self.estado = "ORB perdido: espero"
+            if self.orb_veces >= self.orb_max_veces:
+                self.terminar("ORB-SLAM3 se perdió %d veces: sigan con el mando" % self.orb_veces, volver=False)
+                return True
         if perdido > self.orb_max:
             self.terminar("ORB-SLAM3 perdido más de %.0f s (muévanlo con el mando hacia donde ya pasó)" % self.orb_max,
                           volver=False)

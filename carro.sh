@@ -195,7 +195,7 @@ echo "== procesos"; pgrep -fa "[r]gbd_node|[r]ealsense2_camera_node|lib/[c]arrit
 echo "== carga"; uptime | sed 's/.*load/load/'; free -h | sed -n 2p
 echo "== ORB-SLAM3"; grep -E "Estado|TrackRGBD|Atlas|listo|ERROR|error" ~/orbslam3/datos/orbslam3.log 2>/dev/null | tail -3 | cut -c1-150
 n=$(grep -c "Creation of new map with id" ~/orbslam3/datos/orbslam3.log 2>/dev/null)
-pgrep -f "[n]av.launch.py modo:=mapear" >/dev/null && [ "${n:-0}" -gt 1 ] && echo "!!!! ORB-SLAM3 SE PERDIÓ Y EMPEZÓ OTRO MAPA ($n mapas). Este mapa NO sirve para navegar: ./carro.sh terminar y mapea de nuevo con otro nombre"
+pgrep -f "[n]av.launch.py modo:=(mapear|explorar)" >/dev/null && [ "${n:-0}" -gt 1 ] && echo "!!!! ORB-SLAM3 SE PERDIÓ Y EMPEZÓ OTRO MAPA ($n mapas). Este mapa NO sirve para navegar: ./carro.sh terminar y mapea de nuevo con otro nombre"
 echo "== navegación"; grep -vE "^\s*$" ~/carrito_nav/nav.log 2>/dev/null | tail -5 | cut -c1-200
 echo "== batería"; timeout 5 ros2 topic echo --once /sensors/arduino/voltage 2>/dev/null | grep value
 FIN

@@ -23,6 +23,7 @@ ap.add_argument("--limite", type=float, default=900.0, help="s máximos")
 ap.add_argument("--offset", type=float, default=0.12, help="reverse_offset")
 ap.add_argument("--dominio", default="44")
 ap.add_argument("--inicio", default="1.0,1.0,0.0")
+ap.add_argument("--orb-perdido", default="", help="x0,y0,x1,y1 del mundo: ahí ORB-SLAM3 pierde el seguimiento")
 A = ap.parse_args()
 os.environ.update(ROS_DOMAIN_ID=A.dominio, ROS_LOCALHOST_ONLY="1")
 os.environ.pop("CYCLONEDDS_URI", None)
@@ -46,7 +47,8 @@ with open(os.path.join(D, "carrito_nav/calibracion.yaml"), "w") as f:
 log = open(os.path.join(D, "log.txt"), "w")
 P = [subprocess.Popen(c, stdout=log, stderr=log, preexec_fn=os.setsid) for c in (
     ["ros2", "run", "carrito_nav", "sim_node", "--ros-args", "-p", "mundo:=" + A.mundo,
-     "-p", "initial_pose:=[%s]" % ",".join("%.3f" % v for v in INI), "-p", "orb_noise:=[0.02,0.02,0.01]"],
+     "-p", "initial_pose:=[%s]" % ",".join("%.3f" % v for v in INI), "-p", "orb_noise:=[0.02,0.02,0.01]"]
+    + (["-p", "orb_lost_box:=[%s]" % A.orb_perdido] if A.orb_perdido else []),
     ["ros2", "launch", "carrito_nav", "nav.launch.py", "modo:=explorar", "mapa:=explorado"])]
 world, wres = MUNDOS[A.mundo]()
 # distancia de cada celda libre a la pared más cercana (para la holgura del carro)
