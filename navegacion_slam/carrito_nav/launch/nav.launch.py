@@ -14,7 +14,9 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 ARGS = {"modo": "mapear", "mapa": "lab", "use_sim_time": "false", "rviz": "false",
-        "resultados": "~/carrito_nav/resultados", "actualizar": "true",
+        # actualizar (solo navegar): false = el mapa guardado no cambia y la cámara no suma obstáculos. 8 y 10-dic: con
+        # true, la gente y lo que veía la cámara iban cerrando pasillos y el carro daba vueltas largas.
+        "resultados": "~/carrito_nav/resultados", "actualizar": "false",
         "calibracion": "~/carrito_nav/calibracion.yaml"}   # si existe, manda sobre nav.yaml (solo en el carro)
 
 

@@ -54,8 +54,11 @@
 > - **Metas de medición:** sin orientación; si no puede afinar, mide donde quedó a menos de 50 cm.
 > - **Velocidad:** crucero 0.09.
 > - **Zonas de alto del follower** (`config/nav.yaml`): 0.38 m adelante y 0.55 m atrás.
-> - **Freno de fábrica:** desde el 10-dic lo ajusta solo el nodo `freno_fabrica` al arrancar `nav.launch` (25 cm por
->   lado: brake_distance 0.19, forward_minimum 0.25, reverse_minimum 0.28). De fábrica eran ~33 cm adelante y ~51 cm atrás.
+> - **Freno de fábrica:** lo pone el nodo `freno_fabrica` al arrancar `nav.launch`, como el recorrido bueno del 8-dic
+>   (brake_distance 0.35: ~23 cm adelante, ~41 cm atrás). El 10-dic se probaron 25 cm por lado y el carro se pegaba a los
+>   objetos: se revirtió a las zonas del 8-dic.
+> - **10-dic, prueba del usuario (con lab4):** la vuelta larga y los trabones venían sobre todo de que `navegar` actualizaba
+>   el mapa con la cámara (ahora `actualizar` es false por defecto) y del mando abierto mandando ceros (ahora se calla sin L1).
 > - **10-dic, maniobras:** rampa al acelerar, 0.5 s quieto antes de cambiar de sentido, tope con `/sensors/speed`
 >   (0.25 m/s siguiendo, 0.15 al maniobrar) y `reverse_speed` 0.06. Pendiente probarlo en el carro.
 > - **Mando PS5:** sin bloqueo de reversa (`reverse_offset` 0.12).

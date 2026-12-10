@@ -4,7 +4,8 @@ Controles (por defecto):
   R2            acelerar (adelante)
   L2            reversa (con la fuerza extra que necesita el carro: reverse_offset)
   stick izq X   dirección
-  mantener L1   hombre muerto: sin L1 presionado se manda velocidad 0
+  mantener L1   hombre muerto: sin L1 presionado se manda velocidad 0 medio segundo y luego el mando se calla
+                (10-dic: mandaba ceros todo el tiempo y, abierto junto a la navegación, el carro avanzaba a tirones)
 Si deja de llegar /joy (mando desconectado) se manda velocidad 0.
 """
 import rclpy
@@ -28,6 +29,8 @@ class PS5Teleop(Node):
         self.invert_steering = p('invert_steering', False).value
         self.invert_speed = p('invert_speed', False).value
         self.timeout = p('timeout', 0.5).value
+        self.zero_tail = p('zero_tail', 0.5).value     # s mandando 0 al soltar L1, antes de callarse
+        self.enabled, self.idle_since = False, None
 
         self.pub_speed = self.create_publisher(NormalizedSpeedCommand, '/actuators/speed_normalized', 10)
         self.pub_steer = self.create_publisher(NormalizedSteeringCommand, '/actuators/steering_normalized', 10)
@@ -47,7 +50,8 @@ class PS5Teleop(Node):
     def on_joy(self, msg):
         self.last_joy = self.get_clock().now()
         a, b = msg.axes, msg.buttons
-        enabled = self.btn_enable < 0 or (self.btn_enable < len(b) and b[self.btn_enable])
+        enabled = self.btn_enable < 0 or (self.btn_enable < len(b) and bool(b[self.btn_enable]))
+        self.enabled = enabled
         v = self.max_speed * (self.trigger(a[self.axis_fwd]) - self.trigger(a[self.axis_rev]))
         if v < -0.005:
             v -= self.reverse_offset
@@ -57,7 +61,15 @@ class PS5Teleop(Node):
     def publish(self):
         now = self.get_clock().now()
         if self.last_joy is None or (now - self.last_joy).nanoseconds * 1e-9 > self.timeout:
-            self.speed = 0.0
+            self.speed, self.enabled = 0.0, False
+        if self.enabled:
+            self.idle_since = None
+        else:
+            # sin L1: unos ceros para que el carro se quede quieto y luego silencio, para no pelear con la navegación
+            if self.idle_since is None:
+                self.idle_since = now
+            if (now - self.idle_since).nanoseconds * 1e-9 > self.zero_tail:
+                return
         stamp = now.to_msg()
         speed = NormalizedSpeedCommand(value=float(self.speed))
         steer = NormalizedSteeringCommand(value=float(self.steering))

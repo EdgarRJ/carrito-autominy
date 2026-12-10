@@ -163,12 +163,9 @@ try:
     sube = [v for _, v in E["cmd"][k:] if v > 0][:12]
     revisa("baja a 0.15 m/s: vuelve a avanzar", (ultimo() or 0) > 0, "(v=%s)" % ultimo())
     E["rapido"] = None
-    E["cerca"] = 0.50
-    gira(1.5)
-    revisa("obstáculo a 31 cm de la defensa: NO se detiene (zona de 25 cm)", (ultimo() or 0) > 0, "(v=%s)" % ultimo())
-    E["cerca"] = 0.40
+    E["cerca"] = 0.45
     t = hasta_cero(3.0)
-    revisa("obstáculo a 21 cm de la defensa: se detiene", t is not None, "en %.2f s" % (t or -1))
+    revisa("obstáculo a 45 cm: se detiene", t is not None, "en %.2f s" % (t or -1))
     k = len(E["cmd"])
     gira(3.0)
     v = min(v for t, v in E["cmd"] if time.monotonic() - t < 1.0)

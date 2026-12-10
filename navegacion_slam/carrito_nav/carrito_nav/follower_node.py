@@ -67,13 +67,15 @@ class FollowerNode(Node):
         self.rear_x = p("rear_x", 0.08).value       # defensa trasera
         self.half_width = p("half_width", 0.11).value
         self.safety_margin = p("safety_margin", 0.05).value
-        # Espacio libre que se exige delante y detrás de las defensas. El freno de fábrica del carro se ajusta a lo
-        # mismo (freno_fabrica.py), para que el carro no se quede empujando contra él en lugares estrechos.
-        self.clear_front = p("clear_front", 0.25).value
-        self.clear_back = p("clear_back", 0.25).value
+        self.stop_dist = p("stop_distance", 0.30).value
         self.replan_after = p("replan_after_blocked_s", 2.0).value
-        self.estop_cone = p("estop_cone", 0.35).value       # medio ángulo, como el de fábrica (angle_front 0.7)
-        self.back_min = p("estop_back_min", 0.28).value      # atrás, más cerca de esto el LiDAR ve al propio carro
+        # El carro trae su propio freno de emergencia (nodo emergency_stop): se detiene sin avisar si el LiDAR ve
+        # algo a <= brake_distance + 0.07 m en ±0.35 rad (adelante) o entre 0.28 y brake_distance + 0.28 m (atrás).
+        # Aquí se vigila una zona parecida, para replanear en vez de quedarse empujando contra el freno.
+        # (10-dic: se probó dejar 25 cm por lado y el carro se pegaba a los objetos; se volvió a esto.)
+        self.estop_range = p("estop_range", 0.57).value
+        self.estop_cone = p("estop_cone", 0.40).value
+        self.estop_back = p("estop_range_back", [0.28, 0.76]).value
         self.recover_distance = p("recover_distance", 0.50).value
         self.max_recoveries = p("max_recoveries", 4).value
         self.stuck_time = p("stuck_time", 4.0).value
@@ -249,17 +251,16 @@ class FollowerNode(Node):
             return False
         x, y = self.scan_pts[:, 0], self.scan_pts[:, 1]
         w = self.half_width + self.safety_margin
-        # caja del ancho del carro con clear_front/clear_back de largo, más el mismo cono que el freno de fábrica
         if forward:
-            box = (x > self.front_x - 0.05) & (x < self.front_x + self.clear_front) & (np.abs(y) < w)
+            box = (x > self.front_x - 0.05) & (x < self.front_x + self.stop_dist) & (np.abs(y) < w)
         else:
-            box = (x < -self.rear_x + 0.05) & (x > -self.rear_x - self.clear_back) & (np.abs(y) < w)
+            box = (x < -self.rear_x + 0.05) & (x > -self.rear_x - self.stop_dist) & (np.abs(y) < w)
         dx, dy = x - self.laser[0], y - self.laser[1]
         r, a = np.hypot(dx, dy), np.abs(np.arctan2(dy, dx))
         if forward:
-            cone = (r <= self.front_x - self.laser[0] + self.clear_front) & (a < self.estop_cone)
+            cone = (r <= self.estop_range) & (a < self.estop_cone)
         else:
-            cone = (r > self.back_min) & (r <= self.laser[0] + self.rear_x + self.clear_back) & (a > math.pi - self.estop_cone)
+            cone = (r > self.estop_back[0]) & (r <= self.estop_back[1]) & (a > math.pi - self.estop_cone)
         return int(np.count_nonzero(box)) >= 2 or bool(np.any(cone))
 
     def recover(self, why):
