@@ -1,6 +1,7 @@
 """Nodo seguidor: pure pursuit sobre /nav/plan con paro de seguridad por LiDAR (y por persona, con YOLO).
 
-Entradas:  /nav/plan (Path), /nav/odom (pose filtrada), /sensors/scan, /yolo/persona (Bool, opcional)
+Entradas:  /nav/plan (Path), /nav/odom (pose filtrada), /sensors/scan, /yolo/persona (Bool, opcional),
+           /sensors/speed (velocidad medida en las ruedas, opcional: limita la velocidad real)
 Salidas:   /actuators/speed_normalized, /actuators/steering_normalized (solo mientras sigue una ruta)
            /nav/estado (String), /nav/carrot (PointStamped), /nav/goal_reached (Bool), /nav/replan (Empty)
 Servicio:  /nav/cancelar (Trigger)
@@ -13,7 +14,7 @@ import time
 
 import numpy as np
 import rclpy
-from autominy_msgs.msg import NormalizedSpeedCommand, NormalizedSteeringCommand
+from autominy_msgs.msg import NormalizedSpeedCommand, NormalizedSteeringCommand, Speed
 from geometry_msgs.msg import PointStamped, PoseStamped
 from nav_msgs.msg import Odometry, Path
 from rclpy.node import Node
@@ -43,6 +44,17 @@ class FollowerNode(Node):
         # El carro convierte m/s a PWM como v*189.4 + 21: ese +21 ayuda al ir adelante y ESTORBA en reversa
         # (reverse_speed 0.08 daría PWM -9, contra +51 de frente). Aquí se compensa.
         self.reverse_offset = p("reverse_offset", 0.0).value
+        # El carro no controla la velocidad: manda una potencia fija al motor. Al corregir la ruta (retroceder, dar la
+        # vuelta) cambiaba de sentido de golpe y en reversa iba más rápido que de frente (8-dic: 0.17 contra 0.15 m/s,
+        # picos de 0.6). Ahora: rampa al acelerar, pausa al cambiar de sentido y tope con la velocidad medida.
+        self.maneuver_speed = p("maneuver_speed", 0.07).value      # de frente, al dar la vuelta
+        self.accel = p("speed_ramp", 0.25).value                   # cuánto puede subir la orden por segundo
+        self.flip_pause = p("direction_change_pause", 0.5).value   # s detenido antes de cambiar de sentido
+        self.cap_follow = p("max_measured_speed", 0.25).value      # m/s reales siguiendo la ruta
+        self.cap_maneuver = p("max_measured_speed_maneuver", 0.15).value   # m/s reales al retroceder o dar la vuelta
+        self.speed_timeout = p("speed_timeout", 0.3).value
+        self.cmd, self.t_send, self.last_dir, self.flip_t = 0.0, time.monotonic(), 0, None
+        self.v_meas, self.v_meas_t = 0.0, -1e9
         self.curv_gain = p("curvature_speed_gain", 0.5).value
         self.lookahead = p("lookahead", 0.40).value
         self.goal_tol = p("goal_tolerance", 0.15).value
@@ -55,14 +67,13 @@ class FollowerNode(Node):
         self.rear_x = p("rear_x", 0.08).value       # defensa trasera
         self.half_width = p("half_width", 0.11).value
         self.safety_margin = p("safety_margin", 0.05).value
-        self.stop_dist = p("stop_distance", 0.30).value
+        # Espacio libre que se exige delante y detrás de las defensas. El freno de fábrica del carro se ajusta a lo
+        # mismo (freno_fabrica.py), para que el carro no se quede empujando contra él en lugares estrechos.
+        self.clear_front = p("clear_front", 0.25).value
+        self.clear_back = p("clear_back", 0.25).value
         self.replan_after = p("replan_after_blocked_s", 2.0).value
-        # El carro trae su propio freno de emergencia (nodo emergency_stop): se detiene sin avisar si el LiDAR ve
-        # algo a <= 0.52 m en ±0.35 rad (adelante) o entre 0.28 y 0.73 m (atrás). Aquí se vigila esa misma zona,
-        # un poco más grande, para replanear en vez de quedarse empujando contra el freno.
-        self.estop_range = p("estop_range", 0.57).value
-        self.estop_cone = p("estop_cone", 0.40).value
-        self.estop_back = p("estop_range_back", [0.28, 0.76]).value
+        self.estop_cone = p("estop_cone", 0.35).value       # medio ángulo, como el de fábrica (angle_front 0.7)
+        self.back_min = p("estop_back_min", 0.28).value      # atrás, más cerca de esto el LiDAR ve al propio carro
         self.recover_distance = p("recover_distance", 0.50).value
         self.max_recoveries = p("max_recoveries", 4).value
         self.stuck_time = p("stuck_time", 4.0).value
@@ -110,6 +121,7 @@ class FollowerNode(Node):
         self.create_subscription(Odometry, "/nav/odom", self.on_odom, 20)
         self.create_subscription(LaserScan, p("scan_topic", "/sensors/scan").value, self.on_scan, qos_profile_sensor_data)
         self.create_subscription(Bool, "/yolo/persona", self.on_person, 10)
+        self.create_subscription(Speed, "/sensors/speed", self.on_speed, qos_profile_sensor_data)
         self.create_service(Trigger, "/nav/cancelar", self.on_cancel)
         self.create_timer(1.0 / p("rate_hz", 20.0).value, self.control)
         self.status = "en espera"
@@ -174,6 +186,12 @@ class FollowerNode(Node):
         y = ly + r[ok] * np.sin(a[ok] + lth)
         self.scan_pts = np.stack([x, y], axis=1)
 
+    def on_speed(self, m):
+        self.v_meas, self.v_meas_t = float(m.value), time.monotonic()
+
+    def speed_fresh(self):
+        return time.monotonic() - self.v_meas_t < self.speed_timeout
+
     def on_person(self, m):
         self.person, self.person_t = bool(m.data), time.monotonic()
 
@@ -188,7 +206,32 @@ class FollowerNode(Node):
         return res
 
     # ---------- control ----------
-    def send(self, speed, steer):
+    def shape(self, v, cap):
+        """Suaviza la orden: frenar es inmediato; acelerar, en rampa; cambiar de sentido, solo tras detenerse."""
+        now = time.monotonic()
+        dt = min(max(now - self.t_send, 0.0), 0.1)
+        self.t_send = now
+        if v != 0.0:
+            d = 1 if v > 0 else -1
+            if self.last_dir and d != self.last_dir:
+                if self.flip_t is None:
+                    self.flip_t = now
+                rodando = self.speed_fresh() and abs(self.v_meas) > 0.04
+                if now - self.flip_t < self.flip_pause or (rodando and now - self.flip_t < 2.0):
+                    v = 0.0
+                else:
+                    self.flip_t, self.last_dir = None, d
+            else:
+                self.flip_t, self.last_dir = None, d
+        if v != 0.0 and abs(v) > abs(self.cmd):
+            v = math.copysign(min(abs(v), abs(self.cmd) + self.accel * dt), v)
+        if v != 0.0 and cap is not None and self.speed_fresh() and abs(self.v_meas) > cap:
+            v = 0.0           # va más rápido de lo permitido: se suelta el motor hasta que baje
+        self.cmd = v
+        return v
+
+    def send(self, speed, steer, cap=None):
+        speed = self.shape(speed, cap)
         st = self.get_clock().now().to_msg()
         s = NormalizedSpeedCommand()
         s.header.stamp = st
@@ -206,16 +249,17 @@ class FollowerNode(Node):
             return False
         x, y = self.scan_pts[:, 0], self.scan_pts[:, 1]
         w = self.half_width + self.safety_margin
+        # caja del ancho del carro con clear_front/clear_back de largo, más el mismo cono que el freno de fábrica
         if forward:
-            box = (x > self.front_x - 0.05) & (x < self.front_x + self.stop_dist) & (np.abs(y) < w)
+            box = (x > self.front_x - 0.05) & (x < self.front_x + self.clear_front) & (np.abs(y) < w)
         else:
-            box = (x < -self.rear_x + 0.05) & (x > -self.rear_x - self.stop_dist) & (np.abs(y) < w)
+            box = (x < -self.rear_x + 0.05) & (x > -self.rear_x - self.clear_back) & (np.abs(y) < w)
         dx, dy = x - self.laser[0], y - self.laser[1]
         r, a = np.hypot(dx, dy), np.abs(np.arctan2(dy, dx))
         if forward:
-            cone = (r <= self.estop_range) & (a < self.estop_cone)
+            cone = (r <= self.front_x - self.laser[0] + self.clear_front) & (a < self.estop_cone)
         else:
-            cone = (r > self.estop_back[0]) & (r <= self.estop_back[1]) & (a > math.pi - self.estop_cone)
+            cone = (r > self.back_min) & (r <= self.laser[0] + self.rear_x + self.clear_back) & (a > math.pi - self.estop_cone)
         return int(np.count_nonzero(box)) >= 2 or bool(np.any(cone))
 
     def recover(self, why):
@@ -238,7 +282,7 @@ class FollowerNode(Node):
             self.moved_pose = None
             self.request_replan("después de retroceder %.2f m" % d)
             return
-        self.send(-self.reverse_speed, 0.0)
+        self.send(-self.reverse_speed, 0.0, cap=self.cap_maneuver)
         self.status = "retrocediendo (%.2f m)" % d
 
     def bearing(self, q):
@@ -266,7 +310,8 @@ class FollowerNode(Node):
             self.turn_dir, self.turn_from, self.moved_pose = -self.turn_dir, self.pose, None
             fwd = not fwd
         # en reversa, girar al revés lleva la nariz al objetivo
-        self.send(self.min_speed if fwd else -self.reverse_speed, self.turn_dir * self.turn_side * self.max_steer_norm)
+        self.send(self.maneuver_speed if fwd else -self.reverse_speed, self.turn_dir * self.turn_side * self.max_steer_norm,
+                  cap=self.cap_maneuver)
         self.status = "dando la vuelta (%s)" % ("adelante" if fwd else "reversa")
 
     def stuck(self):
@@ -365,7 +410,7 @@ class FollowerNode(Node):
         if self.stuck():
             self.recover("no avanza (¿freno de emergencia del carro?)")
             return
-        self.send(speed, steer)
+        self.send(speed, steer, cap=self.cap_follow)
         self.status = "siguiendo: meta a %.2f m, v=%.2f, dir=%.2f" % (d_goal, speed, steer)
 
     def request_replan(self, why):

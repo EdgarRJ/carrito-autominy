@@ -18,7 +18,7 @@ D = tempfile.mkdtemp(prefix="prueba_paros_")
 os.environ["HOME"] = D
 
 import rclpy  # noqa: E402
-from autominy_msgs.msg import NormalizedSpeedCommand  # noqa: E402
+from autominy_msgs.msg import NormalizedSpeedCommand, Speed  # noqa: E402
 from geometry_msgs.msg import PoseStamped  # noqa: E402
 from nav_msgs.msg import Odometry, Path  # noqa: E402
 from rclpy.qos import DurabilityPolicy, QoSProfile  # noqa: E402
@@ -47,7 +47,9 @@ odom, scan = n.create_publisher(Odometry, "/nav/odom", 10), n.create_publisher(L
 plan, per = n.create_publisher(Path, "/nav/plan", latched), n.create_publisher(Bool, "/yolo/persona", 10)
 meta = n.create_publisher(PoseStamped, "/goal_pose", 10)
 vel = n.create_publisher(NormalizedSpeedCommand, "/actuators/speed_normalized", 10)
-E = {"odom": True, "scan": True, "cerca": False, "carro": True, "atras": False, "persona": None, "x": 0.0, "cmd": [], "estado": ""}
+medida = n.create_publisher(Speed, "/sensors/speed", 10)
+E = {"odom": True, "scan": True, "cerca": None, "carro": True, "atras": False, "persona": None, "x": 0.0, "cmd": [], "estado": "",
+     "rapido": None}
 n.create_subscription(NormalizedSpeedCommand, "/actuators/speed_normalized", lambda m: E["cmd"].append((time.monotonic(), m.value)), 50)
 n.create_subscription(String, "/nav/estado", lambda m: E.__setitem__("estado", m.data), 10)
 
@@ -68,15 +70,17 @@ def tick():
         s.ranges = [3.0] * 720
         if E["carro"]:                        # el LiDAR ve al propio carro, como en el real
             s.ranges[328] = s.ranges[329] = s.ranges[330] = 0.23
-        if E["cerca"]:
+        if E["cerca"]:                        # distancia desde el LiDAR; la defensa delantera está a 0.19 m
             for i in (*range(0, 15), *range(705, 720)):
-                s.ranges[i] = 0.45
+                s.ranges[i] = E["cerca"]
         if E["atras"]:
             for i in range(345, 375):
                 s.ranges[i] = 0.5
         scan.publish(s)
     if E["persona"] is not None:
         per.publish(Bool(data=E["persona"]))
+    if E["rapido"] is not None:
+        medida.publish(Speed(value=E["rapido"]))
 
 
 n.create_timer(0.05, tick)
@@ -150,13 +154,31 @@ try:
     E["persona"] = None
     gira(2.5)
     revisa("YOLO se apaga: a los 1.5 s sigue", (ultimo() or 0) > 0)
-    E["cerca"] = True
+    E["rapido"] = 0.40
+    t = hasta_cero(2.0)
+    revisa("las ruedas miden 0.40 m/s: suelta el motor", t is not None, "en %.2f s" % (t or -1))
+    E["rapido"] = 0.15
+    k = len(E["cmd"])
+    gira(1.5)
+    sube = [v for _, v in E["cmd"][k:] if v > 0][:12]
+    revisa("baja a 0.15 m/s: vuelve a avanzar", (ultimo() or 0) > 0, "(v=%s)" % ultimo())
+    E["rapido"] = None
+    E["cerca"] = 0.50
+    gira(1.5)
+    revisa("obstáculo a 31 cm de la defensa: NO se detiene (zona de 25 cm)", (ultimo() or 0) > 0, "(v=%s)" % ultimo())
+    E["cerca"] = 0.40
     t = hasta_cero(3.0)
-    revisa("obstáculo a 45 cm: se detiene", t is not None, "en %.2f s" % (t or -1))
+    revisa("obstáculo a 21 cm de la defensa: se detiene", t is not None, "en %.2f s" % (t or -1))
+    k = len(E["cmd"])
     gira(3.0)
     v = min(v for t, v in E["cmd"] if time.monotonic() - t < 1.0)
-    revisa("obstáculo 2 s: retrocede (aunque el LiDAR vea al propio carro)", v < -0.15, "(v=%.2f, con compensación)" % v)
-    E["cerca"] = False
+    revisa("obstáculo 2 s: retrocede (aunque el LiDAR vea al propio carro)", v < -0.12, "(v=%.2f, con compensación)" % v)
+    tc = [t for t, v in E["cmd"][k:] if v == 0.0]
+    tr = [t for t, v in E["cmd"][k:] if v < 0.0]
+    revisa("antes de cambiar de sentido se queda quieto >= 0.4 s", bool(tc and tr) and tr[0] - tc[0] >= 0.4,
+           "(%.2f s)" % ((tr[0] - tc[0]) if tc and tr else -1))
+    revisa("arranca en rampa, no de golpe", len(sube) > 3 and sube[0] < max(sube), "(primeras órdenes %s)" % [round(v, 3) for v in sube[:4]])
+    E["cerca"] = None
     gira(6.0)
     manda_plan()
     gira(1.0)

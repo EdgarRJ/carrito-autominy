@@ -38,8 +38,9 @@ def montar(ctx):
     if nav:
         mapa["map_load"] = g["mapa"]
     nodos = [nodo("ekf_node", "ekf_nav", {"lidar_map_topic": "/nav/map_ref" if nav else "/nav/map"}), nodo("mapper_node", "mapper_nav", mapa)]
-    if not sim["use_sim_time"]:     # carro real: hombre muerto a bordo y registro para las métricas
-        nodos += [nodo("vigilante_node", "vigilante_nav", {}), nodo("registro_node", "registro_nav", res)]
+    if not sim["use_sim_time"]:     # carro real: hombre muerto a bordo, registro para las métricas y freno de fábrica a 25 cm
+        nodos += [nodo("vigilante_node", "vigilante_nav", {}), nodo("registro_node", "registro_nav", res),
+                  nodo("freno_fabrica", "freno_fabrica", {})]
     if nav:
         nodos += [nodo("planner_node", "planner_nav", {**res, "map_name": g["mapa"]}), nodo("follower_node", "follower_nav", res)]
     # lugares inaccesibles (cámara + YOLO): también al mapear, así el mapa nuevo ya sale con sus muebles
