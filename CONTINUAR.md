@@ -10,6 +10,13 @@
 >   `1_GUIA_PRESENTACION_FINAL.pdf`, `2_REPORTE_IMPLEMENTACIONES.pdf` y `COMANDOS_PRESENTACION_FINAL.txt`. Se rehacen con
 >   `python3 guias/generar_slides.py` y `python3 guias/generar_guias.py` (figuras: `guias/figuras_final.py`).
 > - Metas: RViz y `metas ir` van solo al punto (`use_goal_yaw: false` en nav.yaml), como el 11 de 11 del 8-dic.
+> - **Pruebas reales del mapeo autónomo (10-dic tarde), datos en `reporte/datos/carro_10dic_explorar.tar.gz`:**
+>   - `auto8`: 9 min, 62 m, 97 m² libres (lab8 con mando: 84 m²); paredes completas y el interior recorrido.
+>   - Pero ORB-SLAM3 **se partió en 3 mapas** (se perdió dos veces): ese atlas no sirve para navegar. El explorador no
+>     lo notó, porque ORB-SLAM3 se reinicia rápido y vuelve a decir "OK" en un mapa nuevo.
+>   - Pendiente: que el explorador vigile la creación de mapas nuevos (`orbslam3.log`, "Creation of new map") y gire más
+>     despacio.
+>   - Para la demo: lab8, o un mapa nuevo con mando.
 > - La rama sale de `carro-real` con la reversión de los 25 cm (commit c6fdfc0). Para el carro: `git switch
 >   mapeo-autonomo` y `./carro.sh subir` ANTES de navegar (el carro todavía tiene la versión de 25 cm).
 > - Pendiente en el carro: probar `explorar` en un cuarto controlado con el freno a la mano, medir tiempo, metros y
