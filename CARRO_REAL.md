@@ -160,7 +160,7 @@ Si al manejar pasa de 66 seguido, baja `orb_features` a 1000 en `orbslam3/ros2/o
 | `¡OTRO NODO manda velocidad!` | Cierra `mando` |
 | No retrocede | Falta `./carro.sh calibrar` |
 | Se va al lado contrario | Repite la calibración |
-| Se detiene lejos de la meta, frente a una pared | Es el freno del carro: no puede acercarse a menos de unos 70 cm |
+| Se detiene lejos de la meta, frente a una pared | Es el freno: desde el 10-dic deja 25 cm libres delante y detrás de las defensas (`clear_front`/`clear_back` en `nav.yaml`; `freno_fabrica` ajusta el freno propio del carro al arrancar la navegación) |
 
 ## Qué cambió respecto a Gazebo
 

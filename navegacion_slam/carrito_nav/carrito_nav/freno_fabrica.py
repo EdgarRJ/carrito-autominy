@@ -17,6 +17,7 @@ caja del seguidor (follower_node.blocked), que empieza 5 cm detrás de la defens
 import rclpy
 from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
 from rcl_interfaces.srv import GetParameters, SetParameters
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 
 
@@ -94,7 +95,7 @@ def main():
     n = FrenoFabrica()
     try:
         rclpy.spin(n)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         n.destroy_node()

@@ -54,7 +54,10 @@
 > - **Metas de medición:** sin orientación; si no puede afinar, mide donde quedó a menos de 50 cm.
 > - **Velocidad:** crucero 0.09.
 > - **Zonas de alto del follower** (`config/nav.yaml`): 0.38 m adelante y 0.55 m atrás.
-> - **Freno de fábrica:** `brake_distance` se puso en 0.35 m a mano; vuelve a 0.45 m al reiniciar el carro.
+> - **Freno de fábrica:** desde el 10-dic lo ajusta solo el nodo `freno_fabrica` al arrancar `nav.launch` (25 cm por
+>   lado: brake_distance 0.19, forward_minimum 0.25, reverse_minimum 0.28). De fábrica eran ~33 cm adelante y ~51 cm atrás.
+> - **10-dic, maniobras:** rampa al acelerar, 0.5 s quieto antes de cambiar de sentido, tope con `/sensors/speed`
+>   (0.25 m/s siguiendo, 0.15 al maniobrar) y `reverse_speed` 0.06. Pendiente probarlo en el carro.
 > - **Mando PS5:** sin bloqueo de reversa (`reverse_offset` 0.12).
 >
 > **Cuidado:** al final del 8-dic ORB-SLAM3 no publicaba y el filtro seguía creyendo que el carro estaba en m17.
