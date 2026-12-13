@@ -1,0 +1,13 @@
+# Material crudo y archivos de edición: pesan mucho, no van a git
+material/
+build/
+salida/
+.venv/
+remotion/node_modules/
+remotion/out/
+remotion/public/material
+remotion/public/clips/
+remotion/public/fotos/
+remotion/public/voz/
+# musica.wav (53 MB): se regenera igual con herramientas/musica.py (semilla fija)
+remotion/public/audio/

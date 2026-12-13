@@ -1,5 +1,52 @@
 # CONTINUAR — Proyecto final IntRob 2026: navegación autónoma con SLAM (AutoMiny 88)
 
+> ## 13 de diciembre de 2026 (noche): video final terminado (rama `mapeo-autonomo`)
+> Para seguir en una sesión nueva: *"lee CONTINUAR.md (sección 13-dic noche) y la sección 3.0 de video/GUION_VIDEO.md"*.
+> - **Video final:** `video/salida/video_final.mp4` (4:46.6, 1080p30, −15.8 LUFS, pico −1.7 dB; sin congelamientos).
+>   No está en git (pesa mucho): vive solo en esta PC, igual que `video/material/` (lo que grabó el equipo).
+> - **Cómo está hecho:** Remotion en `video/remotion/` (`src/guion.ts` = escenas, duraciones y texto de cada voz;
+>   `src/escenas.tsx` = ESC01–ESC19; `src/Video.tsx` = ensamble, subtítulos, música y efectos). Herramientas en
+>   `video/herramientas/`: `tomas.py` (asigna las grabaciones crudas a A01–S07 y corta las tomas a cámara C1–C4),
+>   `voces.py` (limpia y transcribe con Whisper → `src/voces.json`), `datos_video.py` (mapas y trayectorias reales),
+>   `musica.py` (música propia; regenera `public/audio/musica.wav`, que no va a git), `sfx.py`, `ritmo.py`.
+>   Rehacer todo: `/usr/bin/python3 video/herramientas/tomas.py`, luego
+>   `env -u PYTHONPATH video/.venv/bin/python video/herramientas/voces.py` y el render de la sección 3.0 del guion.
+> - **Decisiones tomadas:** narración en español; estilo sobrio (se quitaron a propósito los rasgos típicos de texto y
+>   diseño hechos con IA: frases tipo lema, "no X sino Y", neón, brillos, rebotes); colores y tipografía del reporte.
+>   Las 17 líneas que grabó el equipo están en `video/LINEAS_A_GRABAR.pdf`. Los subtítulos siguen lo que se dijo en la
+>   grabación, no el guion. Cortes: A01 sin el "¡Vamos!" final; A10 = último intento de la toma (los anteriores
+>   tienen arranques en falso). Las tomas llegaron en espejo (se voltean) y su audio es de 44.1 kHz.
+> - **Pendiente:** que el equipo vea el video y apruebe esos cortes; subir reporte (`reporte/reporte_overleaf.zip`
+>   compila solo en Overleaf) y video el 14-dic. Tope de la guía: 5:00 (se rechaza si pasa).
+
+> ## 13 de diciembre de 2026: reporte actualizado con los datos del 7, 8 y 10-dic (rama `mapeo-autonomo`)
+> - **Entrega reprogramada al 14 de diciembre de 2026** (la guía decía 12-dic, 7 a.m.; el reporte y el video van ese día).
+> - **Revisión con un "profesor" (subagente con rúbrica):** 7.6 → 8.1 en cinco rondas. Se agregaron un bootstrap por marca,
+>   las 16 metas del 7-dic elegidas por un programa, 300 metas al azar planeadas sin ROS sobre los mapas reales
+>   (`reporte/planeacion_mapa_real.py`) y los 4 ensayos del explorador. Lo que falta para subir más es evidencia nueva en el
+>   carro, que ya no se puede hacer.
+> - **Video (≤ 5:00, en español):** guion y plan de edición en `video/GUION_VIDEO.md` (19 escenas, 4:44; Partes 1 = qué
+>   grabar, 2 = guion, 3 = instrucciones para que Claude edite, 4 = números permitidos). El equipo deja el material en
+>   `video/material/` (ignorado por git) y Claude edita en `video/build/` y entrega en `video/salida/`.
+> - `reporte/reporte.tex` (10 páginas) **sin pendientes** (correos puestos el 13-dic). Revisado punto por punto contra la guía en
+>   español. Reestructurado como un diseño
+>   experimental limpio: la metodología describe solo el diseño final, y la Sección IV plantea 4 preguntas (Q1–Q4) y 6
+>   experimentos que las responden: E1 simulación, E2 paso al carro real, E3 mapeo con mando, E4 metas elegidas en RViz,
+>   E5 repetibilidad en marcas (teoría de errores), E6 mapeo autónomo. Las conclusiones responden Q1–Q4.
+> - **Nombres en el reporte → repositorio:** mapa A = `lab3` (4-dic), mapa B = `lab8` (7-dic), mapa C = `auto8` (10-dic);
+>   marcas P1–P11 = `m7`–`m17` (P6 = `m12`); recorridos 1–4 = las 4 vueltas del 8-dic (4 = configuración final, 11/11).
+>   La equivalencia está también en el comentario inicial de `reporte.tex`. Las pruebas de desarrollo (lab4–lab7, la
+>   puerta, auto6/auto7) no aparecen; las lecciones quedan en la tabla de diferencias Gazebo–carro (E2).
+> - Números y figuras se rehacen sin ROS desde los `.tar.gz`: `python3 reporte/errores_lab8.py` (marcas, 8-dic) y
+>   `python3 reporte/explorar_10dic.py` (auto8). Resúmenes en `reporte/figuras/real_lab8_resumen.txt` y `real_explore_resumen.txt`.
+> - Resultado central: 31 llegadas en 34 intentos (falló m12 tres veces); última vuelta 11 de 11. Error medio según el LiDAR
+>   5.2 cm (IC95 4.1–6.2), filtro 2.9, ORB-SLAM3 3.3. El carro **se pasa ~4 cm** a lo largo (sesgo sistemático, t = 8);
+>   lateral sin sesgo. Repetibilidad en la misma marca: 1.2 cm (x) y 1.9 cm (y).
+> - **Corrección a la nota del 10-dic sobre auto8:** ORB-SLAM3 NO se perdió durante la exploración (0 poses rechazadas en
+>   540 s). Se perdió ~21 s después de terminarla, cuando el carro giró 119° netos (el giroscopio) sin que se movieran las ruedas ni hubiera órdenes: lo giraron a mano. Sus poses del
+>   mapa nuevo quedaron a 4.8 m y el filtro las rechazó todas (1167; 77 vetos del LiDAR): el árbitro funcionando en el
+>   carro real. El reporte lo cuenta así; confirmar que lo giraron a mano.
+
 > ## 10 de diciembre de 2026: mapeo autónomo (rama `mapeo-autonomo`)
 > - Alternativa al mando para hacer un mapa nuevo: `./carro.sh explorar NOMBRE` (ver CARRO_REAL.md, "Alternativa: mapeo
 >   autónomo"). Código: `explorar.py` (fronteras, sin ROS), `explorador_node.py`, `nav.launch modo:=explorar`.

@@ -1,0 +1,9 @@
+METAS AL AZAR EN EL MAPA REAL B (lab8), RRT* real del carro; 300 pruebas
+  espacio navegable: 56.8 m² (rejilla inflada 0.20 m, sin capa), metas a >= 1 m del inicio
+  planes encontrados: 300 de 300 (100.0 %)
+  tiempo de planeación: media 1.08 s, máx 1.67 s
+  largo del plan / camino más corto en la rejilla: mediana 0.97, p90 1.01 (largo medio 5.4 m, máx 12.0 m)
+  holgura mínima del plan a obstáculos reales: mínimo 0.18 m, mediana 0.21 m
+  curvatura máxima del plan: mediana 2.22 1/m; planes que exceden la del carro (2.13 1/m): 156 (52.0 %)
+    de ellos, solo en el primer metro (giro de arranque): 55; más adelante (esquinas o puertas): 101
+  metas a más de 0.45 m del recorrido de mapeo (fuera de la ruta aprendida): 201 de 300 (67 %); a más de 1 m: 133

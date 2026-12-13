@@ -1,0 +1,10 @@
+auto8: EXPLORACIÓN TERMINADA (pedido por el usuario): 540 s, 62.3 m recorridos, 86.0 m² libres y 11.8 m² ocupados conocidos, 4 metas alcanzadas, 7 vetadas
+  primer mensaje del explorador: 546 s antes del final
+  poses de ORB-SLAM3 rechazadas por el filtro durante la exploración: 0; al final del registro: 1167 (vetos del LiDAR 77)
+  ORB-SLAM3: 3 mapas creados; pérdidas a +21, +25 s del final de la exploración
+  de 10 a 45 s después del final (seguidor detenido, sin órdenes): el giroscopio giró 119° netos (de -113° a 6°, barrido 167°); el filtro se trasladó 0.03 m y la odometría de fábrica 0.003 m: el carro lo giraron a mano
+  después: ORB-SLAM3 (en su mapa nuevo) a 4.82 m del filtro (mediana); el filtro no lo siguió
+  recorrido del filtro durante la exploración: 61.7 m (saltos > 0.3 m: 0)
+  mapa guardado: 94.5 m² libres, 9.3 m² ocupados (mismo criterio que lab3 y lab8)
+  capa de inaccesibles: 15.7 m² (profundidad 15.7, muebles de YOLO 0.0; objetos etiquetados 0)
+  metas de frontera (exploracion.csv): 16: llegó 4, no avanza 4, sin ruta 3, ya se descubrió (re-elijo) 5

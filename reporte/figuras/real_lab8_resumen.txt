@@ -1,0 +1,59 @@
+RECORRIDOS DE MEDICIÓN, 8-dic, mapa lab8 (marcas m7-m17)
+  intentos registrados 33, llegadas 31, abandonadas 2 (m12 v1, m12 v3)
+  vuelta 1: 10 de 11 (m7 a m17)
+  vuelta 2: 5 de 5 (m7 a m11)
+  vuelta 3: 5 de 6 (m7 a m12)
+  vuelta 4: 11 de 11 (m7 a m17)
+  llegadas por marca: m7 4, m8 4, m9 4, m10 4, m11 4, m12 1, m13 2, m14 2, m15 2, m16 2, m17 2
+  tiempo por meta (s): media 8.2, mediana 7.4, máx 33.8
+
+ERROR DE POSICIÓN AL LLEGAR (norma; cada estimador contra su propia pose al marcar)
+  filtro (lo que cree el carro)      n=31  media  2.88  s  1.07  EE 0.19  IC95 [ 2.49,  3.27]  mediana  2.69  RMS  3.06  máx  4.99 cm
+  LiDAR vs mapa (referencia)         n=31  media  5.17  s  2.80  EE 0.50  IC95 [ 4.14,  6.19]  mediana  4.31  RMS  5.85  máx 13.11 cm
+  ORB-SLAM3 solo                     n=31  media  3.31  s  1.35  EE 0.24  IC95 [ 2.82,  3.81]  mediana  3.11  RMS  3.57  máx  7.65 cm
+  última vuelta (11 de 11): filtro 2.8 / 5.0 cm, LiDAR 5.3 / 13.1 cm, ORB 3.3 / 7.7 cm (media / máx)
+  última vuelta: tiempo por meta 7.8 / 10.2 s (media / máx)
+  nombres en el reporte: m7..m17 = P1..P11 (m12 = P6); lab3 = mapa A, lab8 = mapa B, auto8 = mapa C
+
+SISTEMÁTICO CONTRA ALEATORIO: desplazamiento LiDAR en ejes del carro al llegar
+  a lo largo (+ = se pasa)       media +4.20 cm  s 2.91  IC95 [+3.13, +5.27]  t=8.04
+  lateral (+ = a la izquierda)   media +0.34 cm  s 2.93  IC95 [-0.74, +1.41]  t=0.64
+  (si el IC95 no incluye 0, hay un sesgo sistemático en ese eje)
+  filtro a lo largo              media +2.66 cm  s 1.22  IC95 [+2.21, +3.11]
+  filtro lateral                 media -0.02 cm  s 0.96  IC95 [-0.37, +0.33]
+  sesgo medio del LiDAR en el mapa: (-1.3, 1.1) cm, |sesgo| 1.7 cm; sin sesgo, RMS 5.6 cm
+
+REPETIBILIDAD: dispersión de la pose LiDAR al llegar a la misma marca (desviación agrupada)
+  marcas con >=2 llegadas: 10, grados de libertad 20
+  s_x = 1.2 cm, s_y = 1.9 cm, radial sqrt(s_x^2+s_y^2) = 2.2 cm
+  ruido de ORB-SLAM3 con el carro quieto (4 s): s_x mediana 0.43 mm, s_y 0.46 mm
+
+PROPAGACIÓN: e_L = d + n_llegada - n_marca (d = desplazamiento real; n = error de la pose LiDAR)
+  n_marca es el mismo en todas las llegadas a una marca, así que la dispersión dentro de cada marca es var(d) + s_L^2:
+  s_L <= 1.6 cm por eje (media cuadrática de s_x y s_y). Al restar dos medidas, el ruido por eje es <= 2.2 cm;
+  con d = 0, la norma de e_L tendría media <= 2.8 cm (Rayleigh: sigma*sqrt(pi/2))
+  descomposición de la media cuadrática de e_L (cm²): total 34.3 = sesgo a lo largo 17.6 + sesgo lateral 0.1 + aleatorio 16.5 (de ese aleatorio, ruido de la referencia <= 10.1)
+  ORB-SLAM3 a lo largo           media +2.92 cm  s 1.50  IC95 [+2.37, +3.47]
+  ORB-SLAM3 lateral              media -0.69 cm  s 1.28  IC95 [-1.15, -0.22]
+
+|e_LiDAR - e_ORB| (mismo desplazamiento visto por los dos): media 2.5 cm, máx 8.1 cm
+|e_LiDAR - e_filtro|: media 3.0 cm, máx 9.8 cm
+
+MANIOBRAS en las 31 llegadas con fila en metas.csv: paros 23, retrocesos 3, re-planes 3
+  última vuelta: paros 0, retrocesos 0, re-planes 0; ruta planeada 0.91 m en promedio (máx 1.24)
+  ruta planeada por meta: media 0.94 m (0.44-1.63); recorrido 1.04 m en promedio
+  primeros planes de cada meta: 43; por la ruta aprendida 11, RRT* 10
+  última vuelta: recorrido 0.90 m por meta; primeros planes 11: ruta aprendida 11, RRT* 0, otros []
+  RRT* en los recorridos: 47 planes, 1.52 s en promedio (máx 1.53)
+
+MAPA lab8: 80.8 m² libres, 8.5 m² ocupados
+  capa de lugares inaccesibles: 13.5 m² (profundidad 10.5, muebles de YOLO 5.9; objetos etiquetados 28)
+REVISIÓN: IC95 bootstrap agrupado por marca (10000 remuestreos de las 11 marcas)
+  filtro     media 2.88  IC95 bootstrap [2.45, 3.33] cm
+  ORB-SLAM3  media 3.31  IC95 bootstrap [2.79, 3.90] cm
+  LiDAR      media 5.17  IC95 bootstrap [3.92, 6.58] cm
+RECORRIDO 4 solo (n = 11, t de Student)
+  filtro     media 2.75  s 1.29  IC95 [1.90, 3.61] cm
+  ORB-SLAM3  media 3.34  s 1.76  IC95 [2.18, 4.51] cm
+  LiDAR      media 5.32  s 3.26  IC95 [3.16, 7.49] cm
+Cota por eje sigma_L <= 1.2 cm (x), 1.9 cm (y); ruido 2*(sx^2+sy^2) = 10.1 cm^2; media de la norma si el carro parara exacto: 2.8 cm
